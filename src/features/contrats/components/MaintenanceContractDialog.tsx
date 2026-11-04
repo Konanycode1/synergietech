@@ -10,7 +10,7 @@ import {
 } from "@/features/contrats/maintenance-contract-pdf";
 import { useClient } from "@/features/clients/api/use-client";
 import type { Contrat } from "@/features/interface/contrats.type";
-import { BESOINS, type BesoinType } from "@/types";
+import { SERVICES, type ServiceType } from "@/types";
 import { formatFCFA } from "@/lib/formatters";
 import { FieldError } from "@/components/PhoneField";
 import { Button } from "@/components/ui/button";
@@ -42,8 +42,8 @@ const BILLING_PERIOD_UNIT = {
 
 const maintenanceSchema = z.object({
   title: z.string().trim().min(1, "Le titre du contrat est obligatoire").max(200),
-  service: z.custom<BesoinType>(
-    (value) => BESOINS.includes(value as BesoinType),
+  service: z.custom<ServiceType>(
+    (value) => SERVICES.includes(value as ServiceType),
     "Sélectionnez le système à entretenir",
   ),
   siteDescription: z.string().trim().min(1, "Le site concerné est obligatoire").max(250),
@@ -82,8 +82,8 @@ export function MaintenanceContractDialog({
   } = useForm<MaintenanceFormValues>({
     resolver: zodResolver(maintenanceSchema),
     defaultValues: {
-      title: defaultMaintenanceContractTitle("TRIMESTRIELLE", "vidéosurveillance"),
-      service: "vidéosurveillance",
+      title: defaultMaintenanceContractTitle("TRIMESTRIELLE", "VIDÉOSURVEILLANCE"),
+      service: "VIDÉOSURVEILLANCE",
       siteDescription: client?.address || "",
       frequency: "Un passage mensuel",
       billingPeriod: "TRIMESTRIELLE",
@@ -192,8 +192,8 @@ export function MaintenanceContractDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {BESOINS.map((service) => (
-                    <SelectItem key={service} value={service} className="capitalize">
+                  {SERVICES.map((service) => (
+                    <SelectItem key={service} value={service}>
                       {service}
                     </SelectItem>
                   ))}

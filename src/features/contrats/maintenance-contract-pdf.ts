@@ -26,6 +26,33 @@ const COMPANY_FOOTER = [
   "Tél : 25 22 02 90 53 - Email : synergies@yahoo.fr / www.synergietechsolutions.org",
 ];
 
+/** Pied de page commun aux contrats d'entretien et aux proformas. */
+export function drawCompanyFooter(doc: jsPDF, margin: number, page: number, totalPages: number) {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  doc.setDrawColor(200, 16, 16);
+  doc.setLineWidth(0.4);
+  doc.line(margin, pageHeight - 24, pageWidth - margin, pageHeight - 24);
+  doc.setTextColor(60, 60, 60);
+  doc.setFont("times", "normal");
+  doc.setFontSize(8);
+  COMPANY_FOOTER.forEach((line, index) => {
+    doc.text(line, pageWidth / 2, pageHeight - 19 + index * 4, {
+      align: "center",
+      maxWidth: pageWidth - margin * 2,
+    });
+  });
+  doc.text(`Page ${page} / ${totalPages}`, pageWidth - margin, pageHeight - 5, {
+    align: "right",
+  });
+}
+
+/** « de » ou « d’ » selon la première lettre du service. */
+function deService(service: string) {
+  const lower = service.toLocaleLowerCase("fr-FR");
+  return /^[aeiouyàâéèêîôû]/.test(lower) ? `d’${lower}` : `de ${lower}`;
+}
+
 export const BILLING_PERIOD_ADJECTIVE: Record<MaintenanceContractPdfData["billingPeriod"], string> =
   {
     MENSUELLE: "MENSUEL",
@@ -37,7 +64,7 @@ export function defaultMaintenanceContractTitle(
   billingPeriod: MaintenanceContractPdfData["billingPeriod"],
   service: string,
 ) {
-  return `CONTRAT D’ENTRETIEN ${BILLING_PERIOD_ADJECTIVE[billingPeriod]} DU SYSTÈME DE ${service.toLocaleUpperCase("fr-FR")}`;
+  return `CONTRAT D’ENTRETIEN ${BILLING_PERIOD_ADJECTIVE[billingPeriod]} DU SYSTÈME ${deService(service).toLocaleUpperCase("fr-FR")}`;
 }
 
 function sanitizeFilename(value: string) {
@@ -47,7 +74,6 @@ function sanitizeFilename(value: string) {
 export function exportMaintenanceContractPDF(data: MaintenanceContractPdfData) {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 18;
   const contentWidth = pageWidth - margin * 2;
   const bodyFontSize = 12;
@@ -70,24 +96,6 @@ export function exportMaintenanceContractPDF(data: MaintenanceContractPdfData) {
     doc.setDrawColor(...red);
     doc.setLineWidth(0.5);
     doc.line(margin, 33, pageWidth - margin, 33);
-  };
-
-  const addFooter = (page: number, totalPages: number) => {
-    doc.setDrawColor(...red);
-    doc.setLineWidth(0.4);
-    doc.line(margin, pageHeight - 24, pageWidth - margin, pageHeight - 24);
-    doc.setTextColor(60, 60, 60);
-    doc.setFont("times", "normal");
-    doc.setFontSize(8);
-    COMPANY_FOOTER.forEach((line, index) => {
-      doc.text(line, pageWidth / 2, pageHeight - 19 + index * 4, {
-        align: "center",
-        maxWidth: contentWidth,
-      });
-    });
-    doc.text(`Page ${page} / ${totalPages}`, pageWidth - margin, pageHeight - 5, {
-      align: "right",
-    });
   };
 
   const paragraph = (text: string, y: number, options?: { bold?: boolean; indent?: number }) => {
@@ -155,8 +163,8 @@ export function exportMaintenanceContractPDF(data: MaintenanceContractPdfData) {
   y = article(
     1,
     "Objet",
-    `Le présent contrat a pour objet l’entretien du système de ${data.service.toLocaleLowerCase(
-      "fr-FR",
+    `Le présent contrat a pour objet l’entretien du système ${deService(
+      data.service,
     )} installé sur le site suivant : ${data.siteDescription}.`,
     y + 5,
   );
@@ -230,9 +238,9 @@ export function exportMaintenanceContractPDF(data: MaintenanceContractPdfData) {
   });
 
   doc.setPage(1);
-  addFooter(1, 2);
+  drawCompanyFooter(doc, margin, 1, 2);
   doc.setPage(2);
-  addFooter(2, 2);
+  drawCompanyFooter(doc, margin, 2, 2);
 
   doc.save(`contrat-entretien-${sanitizeFilename(data.clientName) || "client"}.pdf`);
 }

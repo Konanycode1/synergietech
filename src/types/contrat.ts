@@ -29,3 +29,24 @@ export interface Contrat {
   echeance: string;
   
 }
+
+export type ServiceType =
+  | "VIDÉOSURVEILLANCE"
+  | "CLÔTURE ÉLECTRIQUE"
+  | "BARBELÉ SIMPLE"
+  | "BARBELÉ ÉLECTRIFIÉ"
+  | "MOTORISATION DE PORTAIL"
+  | "CONTRÔLE D'ACCÈS"
+  | "ALARME ANTI-INTRUSION"
+  | "INTERPHONIE ET VISIOPHONIE";
+
+export const SERVICES: ServiceType[] = [
+  "VIDÉOSURVEILLANCE",
+  "CLÔTURE ÉLECTRIQUE",
+  "BARBELÉ SIMPLE",
+  "BARBELÉ ÉLECTRIFIÉ",
+  "MOTORISATION DE PORTAIL",
+  "CONTRÔLE D'ACCÈS",
+  "ALARME ANTI-INTRUSION",
+  "INTERPHONIE ET VISIOPHONIE",
+];

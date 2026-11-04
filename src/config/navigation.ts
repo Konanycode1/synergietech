@@ -20,7 +20,7 @@ export const NAVIGATION_BY_SECTION: Record<AppSection, readonly NavigationItem[]
   admin: [
     { path: "home", label: "Tableau de bord", icon: "dashboard" },
     { path: "prospects", label: "Prospects", icon: "prospects" },
-    { path: "contracts", label: "Contrats", icon: "contracts" },
+    { path: "contracts", label: "Devis", icon: "contracts" },
     { path: "clients", label: "Clients", icon: "clients" },
     { path: "interventions", label: "Interventions", icon: "interventions" },
     { path: "stock", label: "Stock", icon: "stock" },
@@ -30,14 +30,14 @@ export const NAVIGATION_BY_SECTION: Record<AppSection, readonly NavigationItem[]
   secretaire: [
     { path: "home", label: "Tableau de bord", icon: "dashboard" },
     { path: "prospects", label: "Prospects", icon: "prospects" },
-    { path: "contracts", label: "Contrats", icon: "contracts" },
+    { path: "contracts", label: "Devis", icon: "contracts" },
     { path: "clients", label: "Clients", icon: "clients" },
     { path: "stock", label: "Stock", icon: "stock" },
   ],
   commercial: [
     { path: "home", label: "Tableau de bord", icon: "dashboard" },
     { path: "prospects", label: "Prospects", icon: "prospects" },
-    { path: "contracts", label: "Contrats", icon: "contracts" },
+    { path: "contracts", label: "Devis", icon: "contracts" },
     { path: "clients", label: "Clients", icon: "clients" },
     { path: "stock", label: "Stock", icon: "stock" },
   ],
