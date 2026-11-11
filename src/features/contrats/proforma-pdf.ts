@@ -177,6 +177,24 @@ export function formatClientReference(clientId: string): string {
   return `#RC-${clientId}`;
 }
 
+/** Consommables, petit matériel et main d'œuvre : listés en bas du tableau, sans numéro. */
+export function estLigneAnnexe(designation: string): boolean {
+  const texte = designation
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/œ/g, "oe")
+    .toLowerCase();
+  return /\b(consommables?|petits? materiels?|pose|parametrages?|mise en service|main d.?oeuvre)\b/.test(
+    texte,
+  );
+}
+
+/** Lignes proposées par défaut sur chaque nouveau devis ; le prix reste à saisir. */
+export const LIGNES_ANNEXES_PAR_DEFAUT = [
+  "Consommables : tire-fond, chevilles, vis, attaches et petit matériel de pose",
+  "Pose et mise en service",
+];
+
 /** Du plus aéré au plus serré : on garde le premier réglage qui tient sur une page. */
 const DENSITES_TABLEAU = [
   { fontSize: 8.5, cellPadding: 2 },
@@ -216,82 +234,150 @@ function renderProforma(
   const lignes = contrat.lignes ?? [];
   const total = lignes.reduce((somme, ligne) => somme + ligne.quantite * ligne.prixUnitaire, 0);
 
-  // En-tête : logo à gauche, société centrée en rouge
-  doc.addImage(logoSts, "PNG", marge, 8, 24, 24);
+  // En-tête : logo et identité de la société à gauche, cartouche du document à droite
+  doc.addImage(logoSts, "PNG", marge, 9, 26, 26);
 
+  const xSociete = marge + 30;
   doc.setTextColor(...rouge);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(16);
-  doc.text("SYNERGIE TECH SOLUTIONS SARL", largeurPage / 2, 15, { align: "center" });
+  doc.setFontSize(13);
+  doc.text("SYNERGIE TECH SOLUTIONS SARL", xSociete, 17);
 
+  doc.setTextColor(...gris);
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.text("Sécurité électronique, informatique et services", largeurPage / 2, 21, {
-    align: "center",
-  });
-  doc.text("La maison de la sécurité électronique", largeurPage / 2, 26, { align: "center" });
-
-  doc.setDrawColor(...rouge);
-  doc.setLineWidth(0.7);
-  doc.line(marge, 34, largeurPage - marge, 34);
-
-  // Titre, numéro et date centrés
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(17);
-  doc.text("FACTURE PROFORMA", largeurPage / 2, 42, { align: "center" });
+  doc.setFontSize(8.5);
+  doc.text("Sécurité électronique, informatique et services", xSociete, 22.5);
+  doc.setFont("helvetica", "italic");
+  doc.text("La maison de la sécurité électronique", xSociete, 27);
 
   const numeroProforma = contrat.id.slice(0, 8).toUpperCase();
   const dateProforma = contrat.dateSignature
     ? formatDate(contrat.dateSignature)
     : formatDate(new Date().toISOString());
 
-  doc.setFontSize(9);
-  doc.setTextColor(0, 0, 0);
-  doc.text(`N° PROFORMA : ${numeroProforma}`, largeurPage / 2, 47.5, { align: "center" });
-  doc.setFont("helvetica", "normal");
-  doc.text(`DATE : ${dateProforma}`, largeurPage / 2, 52, { align: "center" });
+  doc.setDrawColor(...rouge);
+  doc.setLineWidth(0.7);
+  doc.line(marge, 39, largeurPage - marge, 39);
 
-  // Informations client
+  // Sous le trait : cadre « FACTURE PROFORMA » à gauche, client à droite
+  const yBloc = 43;
+  const largeurCartouche = 62;
+  const xClient = marge + largeurCartouche + 6;
+  const largeurClient = largeurPage - marge - xClient;
+
+  const client = contrat.client;
+  const lignesClient: [string, string][] = [
+    ["Tél. :", client?.phone || "-"],
+    ["Adresse :", client?.address || "-"],
+    ["Email :", client?.email || "-"],
+  ];
+  doc.setFontSize(9);
+  const largeurValeurClient = largeurClient - 26;
+  const valeursClient = lignesClient.map(([, valeur]) =>
+    (doc.splitTextToSize(valeur, largeurValeurClient) as string[]).slice(0, 2),
+  );
+  const hauteurClient = Math.max(
+    30,
+    15 + valeursClient.reduce((somme, valeur) => somme + valeur.length * 4.3, 0) + 1,
+  );
+
+  // Cadre FACTURE PROFORMA
+  const hauteurCartouche = hauteurClient;
+  const hauteurTitre = 10;
+  doc.setFillColor(...rouge);
+  doc.rect(marge, yBloc, largeurCartouche, hauteurTitre, "F");
+  doc.setTextColor(255, 255, 255);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(12);
+  doc.text("FACTURE PROFORMA", marge + largeurCartouche / 2, yBloc + 6.7, { align: "center" });
+
+  doc.setDrawColor(...rouge);
+  doc.setLineWidth(0.3);
+  doc.rect(marge, yBloc, largeurCartouche, hauteurCartouche);
+  const yMilieu = yBloc + hauteurTitre + (hauteurCartouche - hauteurTitre) / 2;
+  doc.line(marge, yMilieu, marge + largeurCartouche, yMilieu);
+
+  doc.setTextColor(0, 0, 0);
+  doc.setFontSize(9);
+  const yNumero = (yBloc + hauteurTitre + yMilieu) / 2 + 1.5;
+  const yDate = (yMilieu + yBloc + hauteurCartouche) / 2 + 1.5;
+  doc.setFont("helvetica", "normal");
+  doc.text("N° :", marge + 3, yNumero);
+  doc.text("Date :", marge + 3, yDate);
+  doc.setFont("helvetica", "bold");
+  doc.text(numeroProforma, marge + largeurCartouche - 3, yNumero, { align: "right" });
+  doc.text(dateProforma, marge + largeurCartouche - 3, yDate, { align: "right" });
+
+  // Cadre CLIENT
   doc.setFillColor(245, 245, 245);
   doc.setDrawColor(210, 210, 210);
   doc.setLineWidth(0.2);
-  doc.roundedRect(marge, 55, largeurContenu, 24, 2, 2, "FD");
+  doc.roundedRect(xClient, yBloc, largeurClient, hauteurClient, 2, 2, "FD");
 
   doc.setTextColor(...rouge);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.text("ADRESSE DE FACTURATION", 18, 60);
+  doc.setFontSize(9.5);
+  doc.text("CLIENT", xClient + 4, yBloc + 5.5);
 
   doc.setTextColor(0, 0, 0);
-  doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
-  doc.text(`Client : ${clientName}`, 18, 65);
-  doc.text("Prestataire : SYNERGIE TECH SOLUTIONS SARL", 18, 70);
-  doc.text(`Référence client : ${formatClientReference(contrat.clientId)}`, 18, 75);
+  const nomClient: string[] = doc.splitTextToSize(clientName, largeurClient - 8);
+  doc.text(nomClient[0], xClient + 4, yBloc + 11);
 
-  // Objet
-  doc.setFont("helvetica", "bold");
+  let yLigneClient = yBloc + 16;
+  lignesClient.forEach(([libelle], index) => {
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(...gris);
+    doc.text(libelle, xClient + 4, yLigneClient);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(0, 0, 0);
+    doc.text(valeursClient[index], xClient + 22, yLigneClient);
+    yLigneClient += valeursClient[index].length * 4.3;
+  });
+
+  // OBJET sous les deux cadres
+  const yObjet = yBloc + hauteurClient + 6;
   doc.setTextColor(...rouge);
+  doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
-  doc.text("OBJET", marge, 85);
-
+  doc.text("OBJET :", marge, yObjet);
   doc.setTextColor(0, 0, 0);
   doc.setFont("helvetica", "normal");
-  doc.text(`DEVIS / ${contrat.type}${options.service ? ` / ${options.service}` : ""}`, marge, 90);
+  doc.setFontSize(9.5);
+  const objet: string[] = doc.splitTextToSize(
+    `DEVIS / ${contrat.type}${options.service ? ` / ${options.service}` : ""}`,
+    largeurContenu - 18,
+  );
+  doc.text(objet, marge + 16, yObjet);
+  const finEntete = yObjet + (objet.length - 1) * 4.5;
+
+  // Matériel numéroté en premier ; consommables et main d'œuvre en bas, sans numéro
+  const materiel = lignes.filter((ligne) => !estLigneAnnexe(ligne.designation));
+  // Consommables avant la main d'œuvre
+  const annexes = lignes
+    .filter((ligne) => estLigneAnnexe(ligne.designation))
+    .sort(
+      (a, b) =>
+        Number(/consommable/i.test(b.designation)) - Number(/consommable/i.test(a.designation)),
+    );
+  const versLigne = (ligne: (typeof lignes)[number], ref: string, unite: string) => [
+    ref,
+    ligne.designation,
+    String(ligne.quantite),
+    unite,
+    formatFCFA(ligne.prixUnitaire),
+    formatFCFA(ligne.quantite * ligne.prixUnitaire),
+  ];
 
   // Tableau des lignes
   autoTable(doc, {
-    startY: 93,
+    startY: finEntete + 4,
     margin: { left: marge, right: marge, top: margeHautSuite, bottom: hauteurPage - basContenu },
     head: [["Réf", "Désignation", "Qté", "U", "Prix unitaire", "Montant TTC"]],
-    body: lignes.map((ligne, index) => [
-      String(index + 1),
-      ligne.designation,
-      String(ligne.quantite),
-      "U",
-      formatFCFA(ligne.prixUnitaire),
-      formatFCFA(ligne.quantite * ligne.prixUnitaire),
-    ]),
+    body: [
+      ...materiel.map((ligne, index) => versLigne(ligne, String(index + 1), "U")),
+      ...annexes.map((ligne) => versLigne(ligne, "", "Ff")),
+    ],
     foot: [["", "", "", "", "TOTAL TTC", formatFCFA(total)]],
     showFoot: "lastPage",
     theme: "grid",
@@ -322,6 +408,13 @@ function renderProforma(
       3: { cellWidth: 12, halign: "center" },
       4: { cellWidth: 32, halign: "right" },
       5: { cellWidth: 33, halign: "right" },
+    },
+    didParseCell: (data) => {
+      // Lignes annexes en italique sur fond légèrement grisé
+      if (data.section === "body" && data.row.index >= materiel.length) {
+        data.cell.styles.fontStyle = "italic";
+        data.cell.styles.fillColor = [250, 250, 250];
+      }
     },
   });
 

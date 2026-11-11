@@ -15,7 +15,9 @@ import { useContrat, useContratActions, useContrats } from "@/features/contrats/
 import { MaintenanceContractDialog } from "@/features/contrats/components/MaintenanceContractDialog";
 import {
   DEFAULT_PROFORMA_OPTIONS,
+  estLigneAnnexe,
   exportProformaPDF,
+  LIGNES_ANNEXES_PAR_DEFAUT,
   formatClientReference,
   loadProformaOptions,
   saveProformaOptions,
@@ -356,7 +358,7 @@ function ContratDetail({
             <div className="text-right">Total</div>
             <div />
           </div>
-         {(contrat.lignes ?? []).map((l) => (
+         {trierLignes(contrat.lignes ?? []).map((l) => (
             <div
               key={l.id}
               className="grid grid-cols-[1fr_80px_130px_130px_36px] gap-2 px-3 py-1.5 items-center border-t"
@@ -438,6 +440,22 @@ function ContratDetail({
           >
             Ajouter
           </Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 mt-2">
+          <span className="text-xs text-muted-foreground">Lignes types :</span>
+          {LIGNES_ANNEXES_PAR_DEFAUT.map((description) => (
+            <Button
+              key={description}
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => setNewLigne({ description, quantite: 1, prixUnitaire: 0 })}
+            >
+              <Plus className="h-3 w-3 mr-1" />
+              {description.startsWith("Consommables") ? "Consommables" : description}
+            </Button>
+          ))}
         </div>
       </div>
 
@@ -523,6 +541,19 @@ function ContratDetail({
   );
 }
 
+/** Matériel d'abord, puis consommables et pose (même ordre que sur le proforma). */
+function trierLignes<T extends { designation: string }>(lignes: T[]): T[] {
+  return [
+    ...lignes.filter((ligne) => !estLigneAnnexe(ligne.designation)),
+    ...lignes
+      .filter((ligne) => estLigneAnnexe(ligne.designation))
+      .sort(
+        (a, b) =>
+          Number(/consommable/i.test(b.designation)) - Number(/consommable/i.test(a.designation)),
+      ),
+  ];
+}
+
 function NewContratDialog({ onClose }: { onClose: () => void }) {
   const { addContrat } = useContratActions();
   const { clients}=useClients();
@@ -542,12 +573,19 @@ function NewContratDialog({ onClose }: { onClose: () => void }) {
       service: "VIDÉOSURVEILLANCE",
       dureeMois: 12,
       statut: StatutContrat.BROUILLON,
-      lignes: [{ description: "", quantite: 1, prixUnitaire: 0 }],
+      lignes: [
+        { description: "", quantite: 1, prixUnitaire: 0 },
+        ...LIGNES_ANNEXES_PAR_DEFAUT.map((description) => ({
+          description,
+          quantite: 1,
+          prixUnitaire: 0,
+        })),
+      ],
     },
   });
   const {
     fields: lignes,
-    append: addLigne,
+    insert: insertLigne,
     remove: removeLigne,
   } = useFieldArray({ control, name: "lignes" });
   const lignesValues = watch("lignes");
@@ -561,6 +599,8 @@ function NewContratDialog({ onClose }: { onClose: () => void }) {
 
     const lignesValides = values.lignes
   .filter((ligne) => ligne.description && ligne.quantite > 0)
+  // Consommables / pose laissés à 0 : non facturés, donc non imprimés
+  .filter((ligne) => ligne.prixUnitaire > 0 || !estLigneAnnexe(ligne.description))
   .map((ligne) => ({
     designation: ligne.description,
     quantite: ligne.quantite,
@@ -729,7 +769,17 @@ function NewContratDialog({ onClose }: { onClose: () => void }) {
               type="button"
               size="sm"
               variant="outline"
-              onClick={() => addLigne({ description: "", quantite: 1, prixUnitaire: 0 })}
+              onClick={() => {
+                // Nouvelle ligne juste au-dessus des consommables / de la pose
+                const indexAnnexe = lignesValues.findIndex((ligne) =>
+                  estLigneAnnexe(ligne.description ?? ""),
+                );
+                insertLigne(indexAnnexe === -1 ? lignesValues.length : indexAnnexe, {
+                  description: "",
+                  quantite: 1,
+                  prixUnitaire: 0,
+                });
+              }}
             >
               <Plus className="h-3.5 w-3.5 mr-1" /> Ajouter une ligne
             </Button>
