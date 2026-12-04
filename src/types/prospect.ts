@@ -48,6 +48,8 @@ export interface Prospect {
   besoin: BesoinType;
   source: Source;
   commercial: string;
+  /** Identifiant du commercial assigné (pour le formulaire de modification). */
+  commercialId?: string;
   notes: Note[];
   statut: ProspectStatut;
   dateCreation: string;

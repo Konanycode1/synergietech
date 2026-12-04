@@ -3,11 +3,15 @@ import useSWR, { useSWRConfig } from "swr";
 import { apiRequest } from "@/lib/api/client";
 import { apiEndpoints } from "@/lib/api/endpoints";
 import { extractList, type ListResponse } from "@/lib/api/list-response";
-import { Contrat, LigneContrat,CreateContratDto} from "@/features/interface/contrats.type";
-
+import type {
+  Contrat,
+  ContratEntretien,
+  CreateContratDto,
+  CreateContratEntretienDto,
+  LigneContrat,
+} from "@/features/interface/contrats.type";
 
 export type CreateContratPayload = CreateContratDto;
-
 
 export function useContrats() {
   const { data, error, mutate, isLoading } = useSWR<ListResponse<Contrat>>(
@@ -25,6 +29,16 @@ export function useContrat(id?: string) {
   );
 
   return { contrat: data ?? null, error, mutate, isLoading };
+}
+
+/** Contrats d'entretien générés à partir d'un devis (le plus récent en premier). */
+export function useContratEntretiens(id?: string) {
+  const { data, error, mutate, isLoading } = useSWR<ListResponse<ContratEntretien>>(
+    id ? apiEndpoints.contratEntretiens(id) : null,
+    apiRequest,
+  );
+
+  return { entretiens: extractList(data), error, mutate, isLoading };
 }
 
 export function useContratActions() {
@@ -73,6 +87,14 @@ export function useContratActions() {
     removeLigne: async (id: string, ligneId: string) => {
       await apiRequest<void>(apiEndpoints.contratLigne(id, ligneId), { method: "DELETE" });
       await refresh(id);
+    },
+    addEntretien: async (id: string, payload: CreateContratEntretienDto) => {
+      const entretien = await apiRequest<ContratEntretien>(apiEndpoints.contratEntretiens(id), {
+        method: "POST",
+        body: payload,
+      });
+      await mutate(apiEndpoints.contratEntretiens(id));
+      return entretien;
     },
   };
 }

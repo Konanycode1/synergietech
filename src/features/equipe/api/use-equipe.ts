@@ -94,6 +94,13 @@ export function useEquipeActions() {
       await refresh(id);
       return user;
     },
+    /** Change le mot de passe de l'utilisateur connecté (vérifie l'actuel côté API). */
+    changeMyPassword: async (currentPassword: string, newPassword: string) => {
+      await apiRequest<void>(apiEndpoints.changeMyPassword, {
+        method: "PUT",
+        body: { currentPassword, newPassword },
+      });
+    },
     removeMembre: async (id: string) => {
       await apiRequest<void>(apiEndpoints.deleteUser(id), { method: "DELETE" });
       await refresh();

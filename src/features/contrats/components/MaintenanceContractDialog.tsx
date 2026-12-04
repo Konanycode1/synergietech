@@ -9,6 +9,8 @@ import {
   exportMaintenanceContractPDF,
 } from "@/features/contrats/maintenance-contract-pdf";
 import { useClient } from "@/features/clients/api/use-client";
+import { useContratActions } from "@/features/contrats/api/use-contrats";
+import { getApiErrorMessage } from "@/lib/api/client";
 import type { Contrat } from "@/features/interface/contrats.type";
 import { SERVICES, type ServiceType } from "@/types";
 import { formatFCFA } from "@/lib/formatters";
@@ -32,11 +34,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-const BILLING_PERIOD_MONTHS = { MENSUELLE: 1, TRIMESTRIELLE: 3, ANNUELLE: 12 } as const;
+const BILLING_PERIOD_MONTHS = {
+  MENSUELLE: 1,
+  TRIMESTRIELLE: 3,
+  SEMESTRIELLE: 6,
+  ANNUELLE: 12,
+} as const;
 
 const BILLING_PERIOD_UNIT = {
   MENSUELLE: "mois",
   TRIMESTRIELLE: "trimestre",
+  SEMESTRIELLE: "semestre",
   ANNUELLE: "an",
 } as const;
 
@@ -48,7 +56,7 @@ const maintenanceSchema = z.object({
   ),
   siteDescription: z.string().trim().min(1, "Le site concerné est obligatoire").max(250),
   frequency: z.string().trim().min(1, "La fréquence est obligatoire").max(120),
-  billingPeriod: z.enum(["MENSUELLE", "TRIMESTRIELLE", "ANNUELLE"]),
+  billingPeriod: z.enum(["MENSUELLE", "TRIMESTRIELLE", "SEMESTRIELLE", "ANNUELLE"]),
   periodAmount: z
     .number({ invalid_type_error: "Montant invalide" })
     .positive("Le montant doit être supérieur à zéro"),
@@ -70,6 +78,7 @@ export function MaintenanceContractDialog({
   const { client: linkedClient, isLoading: isClientLoading } = useClient(source.clientId);
   const client = linkedClient ?? source.client;
   const clientName = client?.companyName || client?.name || "Client";
+  const { addEntretien } = useContratActions();
 
   const {
     control,
@@ -121,7 +130,7 @@ export function MaintenanceContractDialog({
     }
   }, [linkedClient, dirtyFields.siteDescription, setValue]);
 
-  const submit = (values: MaintenanceFormValues) => {
+  const submit = async (values: MaintenanceFormValues) => {
     clearErrors("root.server");
 
     if (!source.clientId) {
@@ -132,8 +141,33 @@ export function MaintenanceContractDialog({
       return;
     }
 
-    // Le contrat d'entretien est généré à partir du devis existant : aucun nouvel
-    // enregistrement n'est créé côté API, le devis source reste inchangé.
+    const startDate = new Date(`${values.startDate}T00:00:00`).toISOString();
+
+    // 1. Enregistrement du contrat d'entretien, rattaché au devis source.
+    try {
+      await addEntretien(source.id, {
+        titre: values.title,
+        service: values.service,
+        siteDescription: values.siteDescription || undefined,
+        frequence: values.frequency,
+        periodicite: values.billingPeriod,
+        montantPeriode: values.periodAmount,
+        dureeMois: values.durationMonths,
+        dateDebut: startDate,
+        reconductionTacite: values.tacitRenewal,
+        fraisHorsContrat: values.outOfContractFee,
+      });
+    } catch (error) {
+      const message = getApiErrorMessage(
+        error,
+        "L'enregistrement du contrat d'entretien a échoué.",
+      );
+      setError("root.server", { type: "server", message });
+      toast.error(message);
+      return;
+    }
+
+    // 2. Génération du PDF.
     try {
       exportMaintenanceContractPDF({
         title: values.title,
@@ -146,18 +180,17 @@ export function MaintenanceContractDialog({
         periodAmount: values.periodAmount,
         billingPeriod: values.billingPeriod,
         durationMonths: values.durationMonths,
-        startDate: new Date(`${values.startDate}T00:00:00`).toISOString(),
+        startDate,
         tacitRenewal: values.tacitRenewal,
         outOfContractFee: values.outOfContractFee,
       });
-
-      toast.success("Contrat d'entretien généré en PDF");
-      onClose();
+      toast.success("Contrat d'entretien enregistré et généré en PDF");
     } catch {
-      const message = "La génération du PDF du contrat d'entretien a échoué.";
-      setError("root.server", { type: "server", message });
-      toast.error(message);
+      toast.error(
+        "Contrat d'entretien enregistré, mais le PDF n'a pas pu être généré. Retéléchargez-le depuis le devis.",
+      );
     }
+    onClose();
   };
 
   return (
@@ -237,6 +270,7 @@ export function MaintenanceContractDialog({
                 <SelectContent>
                   <SelectItem value="MENSUELLE">Mensuelle</SelectItem>
                   <SelectItem value="TRIMESTRIELLE">Trimestrielle</SelectItem>
+                  <SelectItem value="SEMESTRIELLE">Semestrielle</SelectItem>
                   <SelectItem value="ANNUELLE">Annuelle</SelectItem>
                 </SelectContent>
               </Select>

@@ -1,6 +1,17 @@
 import { useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Filter, Mail, Pencil, Phone, Plus, Search, Trash2 } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  Filter,
+  KeyRound,
+  Mail,
+  Pencil,
+  Phone,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { type EquipeRole, useEquipeActions, useUsers } from "@/features/equipe/api/use-equipe";
@@ -10,6 +21,7 @@ import { useInterventions } from "@/features/interventions/api/use-interventions
 import { useProspects } from "@/features/prospects/api/use-prospects";
 import { ApiError, getApiErrorMessage } from "@/lib/api/client";
 import { formatDate } from "@/lib/formatters";
+import { copyPassword, generatePassword } from "@/lib/password";
 import { validateName, validateEmail, stripDigits } from "@/lib/validation";
 import {
   PhoneField,
@@ -52,42 +64,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-
-type Editing = { mode: "create"; role: EquipeRole } | { mode: "edit"; membre: User } | null;
-
-const EQUIPE_ROLES: EquipeRole[] = [
-  RoleSTS.COMMERCIAL,
-  RoleSTS.TECHNICIEN,
-  RoleSTS.SECRETAIRE,
-  RoleSTS.ADMIN,
-];
-
-const ROLE_LABEL: Record<EquipeRole, string> = {
-  [RoleSTS.COMMERCIAL]: "Commercial",
-  [RoleSTS.TECHNICIEN]: "Technicien",
-  [RoleSTS.SECRETAIRE]: "Secrétaire",
-  [RoleSTS.ADMIN]: "Administrateur",
-};
-
-const ROLE_STYLE: Record<EquipeRole, string> = {
-  [RoleSTS.COMMERCIAL]: "bg-chart-1/15 text-chart-1 border-chart-1/30",
-  [RoleSTS.TECHNICIEN]: "bg-warning/15 text-warning border-warning/30",
-  [RoleSTS.SECRETAIRE]: "bg-chart-2/15 text-chart-2 border-chart-2/30",
-  [RoleSTS.ADMIN]: "bg-primary/10 text-primary border-primary/20",
-};
-
-function isEquipeRole(role: RoleSTS): role is EquipeRole {
-  return EQUIPE_ROLES.includes(role as EquipeRole);
-}
-
-function initials(name: string) {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
+import {
+  EQUIPE_ROLES,
+  type Editing,
+  ROLE_LABEL,
+  ROLE_STYLE,
+  initials,
+  isEquipeRole,
+} from "@/features/equipe/roles";
 
 const createMembreFormSchema = (isEdit: boolean) =>
   z
@@ -186,11 +170,13 @@ export function EquipePage() {
         prospect.statut !== "Converti",
     ).length;
 
-  const chargeTech = (nom: string) =>
+  const chargeTech = (member: User) =>
     interventions.filter(
       (intervention) =>
-        intervention.technicien === nom &&
-        (intervention.statut === "Planifiée" || intervention.statut === "En cours"),
+        (intervention.technicienId
+          ? intervention.technicienId === member.id
+          : intervention.technicien === member.name) &&
+        (intervention.statut === "PLANIFIEE" || intervention.statut === "EN_COURS"),
     ).length;
 
   const workload = (member: User) => {
@@ -198,7 +184,7 @@ export function EquipePage() {
       return { count: chargeCommercial(member.name ?? ""), label: "prospects actifs" };
     }
     if (member.role === RoleSTS.TECHNICIEN) {
-      return { count: chargeTech(member.name ?? ""), label: "interventions en cours" };
+      return { count: chargeTech(member), label: "interventions en cours" };
     }
     return { count: 0, label: "tâche assignée" };
   };
@@ -546,7 +532,7 @@ function MembreCard({
   );
 }
 
-function MembreDialog({
+export function MembreDialog({
   editing,
   onClose,
 }: {
@@ -557,12 +543,14 @@ function MembreDialog({
   const isEdit = editing.mode === "edit";
   const initial = editing.mode === "edit" ? editing.membre : null;
   const initialPhone = splitPhone(initial?.phone ?? "");
+  const [showPassword, setShowPassword] = useState(false);
   const {
     control,
     clearErrors,
     handleSubmit,
     setError,
     formState: { errors, isSubmitting },
+    setValue,
     watch,
   } = useForm<MembreFormValues>({
     resolver: zodResolver(createMembreFormSchema(isEdit)),
@@ -657,19 +645,48 @@ function MembreDialog({
           <FieldError message={errors.name?.message} />
         </div>
         <div>
-          <Label>Mot de passe {isEdit ? "(laisser vide pour ne pas le modifier)" : "*"}</Label>
+          <div className="flex items-center justify-between gap-2">
+            <Label>Mot de passe {isEdit ? "(laisser vide pour ne pas le modifier)" : "*"}</Label>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+              onClick={() => {
+                const password = generatePassword();
+                setValue("password", password, { shouldValidate: true, shouldDirty: true });
+                setShowPassword(true);
+                void copyPassword(password);
+              }}
+            >
+              <KeyRound className="h-3 w-3" /> Générer
+            </button>
+          </div>
           <Controller
             name="password"
             control={control}
             render={({ field }) => (
-              <Input
-                {...field}
-                type="password"
-                autoComplete="new-password"
-                placeholder={isEdit ? "Nouveau mot de passe" : "6 caractères minimum"}
-                maxLength={128}
-                aria-invalid={!!errors.password}
-              />
+              <div className="relative">
+                <Input
+                  {...field}
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="new-password"
+                  placeholder={
+                    isEdit ? "Nouveau mot de passe" : "Saisir ou générer · 6 caractères minimum"
+                  }
+                  maxLength={128}
+                  className="pr-10"
+                  aria-invalid={!!errors.password}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-0 top-0 h-9 w-9 text-muted-foreground"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </Button>
+              </div>
             )}
           />
           <FieldError message={errors.password?.message} />

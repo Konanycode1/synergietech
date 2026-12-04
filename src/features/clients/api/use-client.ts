@@ -61,10 +61,12 @@ export function useClient(id?: string) {
 export function useClientActions() {
   const { mutate } = useSWRConfig();
 
+  // Clés identiques à celles de useClients / useClient, plus les listes qui affichent le client.
   const refresh = (id?: string) =>
     Promise.all([
-      mutate(apiEndpoints.allUser),
-      id ? mutate(apiEndpoints.userId(id)) : Promise.resolve(),
+      mutate(`${api}client/`),
+      id ? mutate(apiEndpoints.clientId(id)) : Promise.resolve(),
+      mutate(apiEndpoints.contrats),
       mutate(apiEndpoints.prospects),
       mutate(apiEndpoints.interventions),
     ]);

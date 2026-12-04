@@ -13,7 +13,7 @@ export interface MaintenanceContractPdfData {
   frequency: string;
   /** Montant TTC facturé à chaque période (mois, trimestre ou année). */
   periodAmount: number;
-  billingPeriod: "MENSUELLE" | "TRIMESTRIELLE" | "ANNUELLE";
+  billingPeriod: "MENSUELLE" | "TRIMESTRIELLE" | "SEMESTRIELLE" | "ANNUELLE";
   durationMonths: number;
   startDate: string;
   tacitRenewal: boolean;
@@ -23,7 +23,7 @@ export interface MaintenanceContractPdfData {
 const COMPANY_FOOTER = [
   "SARL au capital de 5.000.000 FCFA - Siège social : Cocody Angré Deux Plateaux - 06 BP 564 ABIDJAN 06",
   "N° CPTE CORIS BANK : 00853102410167 - N° R.C. : CI-ABJ-03-2023-B12-01304 / N° CC. : 2300926G",
-  "Tél : 25 22 02 90 53 - Email : synergies@yahoo.fr / www.synergietechsolutions.org",
+  "Tél : 27 22 53 39 45 - Email : synergies@yahoo.fr / www.stssarl.com",
 ];
 
 /** Pied de page commun aux contrats d'entretien et aux proformas. */
@@ -57,6 +57,7 @@ export const BILLING_PERIOD_ADJECTIVE: Record<MaintenanceContractPdfData["billin
   {
     MENSUELLE: "MENSUEL",
     TRIMESTRIELLE: "TRIMESTRIEL",
+    SEMESTRIELLE: "SEMESTRIEL",
     ANNUELLE: "ANNUEL",
   };
 
@@ -122,7 +123,9 @@ export function exportMaintenanceContractPDF(data: MaintenanceContractPdfData) {
       ? "chaque mois"
       : data.billingPeriod === "TRIMESTRIELLE"
         ? "chaque trimestre"
-        : "chaque année";
+        : data.billingPeriod === "SEMESTRIELLE"
+          ? "chaque semestre"
+          : "chaque année";
 
   const startDate = new Date(data.startDate);
   const endDate = new Date(startDate);

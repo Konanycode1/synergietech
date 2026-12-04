@@ -24,6 +24,7 @@ import { ApplyStatus, RoleSTS, TypeApplicant } from "@/features/interface/enum";
 import type { Applicant } from "@/features/interface/applicant.type";
 import { getApiErrorMessage } from "@/lib/api/client";
 import { formatDate } from "@/lib/formatters";
+import { copyPassword, generatePassword } from "@/lib/password";
 import { PageHeader } from "@/components/PageHeader";
 import {
   AlertDialog,
@@ -534,9 +535,24 @@ export function ApplicantsPage() {
             </div>
 
             <div>
-              <Label htmlFor="technician-password" className="flex items-center gap-2">
-                <KeyRound className="h-4 w-4 text-muted-foreground" /> Mot de passe initial
-              </Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="technician-password" className="flex items-center gap-2">
+                  <KeyRound className="h-4 w-4 text-muted-foreground" /> Mot de passe initial
+                </Label>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                  onClick={() => {
+                    const password = generatePassword();
+                    setInitialPassword(password);
+                    setShowInitialPassword(true);
+                    setPasswordTouched(true);
+                    void copyPassword(password);
+                  }}
+                >
+                  <KeyRound className="h-3 w-3" /> Générer
+                </button>
+              </div>
               <div className="relative mt-1.5">
                 <Input
                   id="technician-password"

@@ -3,6 +3,7 @@ import {
   CalendarClock,
   CheckCircle2,
   ClipboardCheck,
+  Package,
   PlayCircle,
   Plus,
   RefreshCw,
@@ -13,6 +14,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import {
   Sheet,
@@ -24,12 +26,15 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { StatutIntervention } from "@/features/interface/enum";
+import { TypeMouvementStock } from "@/features/interface/stock.type";
 import {
   useInterventionActions,
   useInterventions,
 } from "@/features/interventions/api/use-interventions";
 import { NouvelleInterventionTechnicien } from "@/features/interventions/components/NouvelleInterventionTechnicien";
 import { STATUT_LABEL, TYPE_LABEL } from "@/features/interventions/labels";
+import { useArticles } from "@/features/stock/api/use-stock";
+import { MouvementDialog } from "@/features/stock/components/MouvementDialog";
 import useAuth from "@/hooks/authUser";
 import { getApiErrorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
@@ -421,6 +426,8 @@ function InterventionTerrain({
         )}
       </section>
 
+      {editable && <MaterielUtilise interventionId={i.id} />}
+
       {editable && (
         <div className="grid gap-2 sm:grid-cols-2">
           <Button
@@ -450,5 +457,82 @@ function InterventionTerrain({
         </div>
       )}
     </div>
+  );
+}
+
+type Sortie = { id: number; designation: string; quantite: number; unite: string };
+
+/**
+ * Matériel sorti du stock pour cette intervention. L'API n'autorise le technicien qu'à
+ * enregistrer une SORTIE liée à une intervention qui lui est assignée ; elle ne lui donne pas
+ * l'historique des mouvements, donc la liste affiche ce qui a été saisi depuis cette fiche.
+ */
+function MaterielUtilise({ interventionId }: { interventionId: string }) {
+  const [open, setOpen] = useState(false);
+  const [sorties, setSorties] = useState<Sortie[]>([]);
+
+  return (
+    <section className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <Label className="text-sm font-semibold">Matériel utilisé</Label>
+        <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+          <Package className="mr-1.5 h-4 w-4" /> Ajouter
+        </Button>
+      </div>
+      {sorties.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          Enregistrez chaque article pris dans le stock pour ce client. Il est retiré du stock et
+          compté dans le coût de l'intervention.
+        </p>
+      ) : (
+        <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+          {sorties.map((s) => (
+            <li key={s.id} className="flex items-center justify-between gap-2 px-3 py-2">
+              <span className="truncate">{s.designation}</span>
+              <span className="shrink-0 font-medium tabular-nums">
+                {s.quantite} {s.unite}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        {open && (
+          <MaterielDialog
+            interventionId={interventionId}
+            onSaved={(sortie) => setSorties((list) => [...list, { ...sortie, id: Date.now() }])}
+            onClose={() => setOpen(false)}
+          />
+        )}
+      </Dialog>
+    </section>
+  );
+}
+
+/** Monté seulement à l'ouverture : la liste des articles n'est chargée que si besoin. */
+function MaterielDialog({
+  interventionId,
+  onSaved,
+  onClose,
+}: {
+  interventionId: string;
+  onSaved: (sortie: Omit<Sortie, "id">) => void;
+  onClose: () => void;
+}) {
+  const { articles } = useArticles();
+  return (
+    <MouvementDialog
+      articles={articles}
+      defaultType={TypeMouvementStock.SORTIE}
+      allowedTypes={[TypeMouvementStock.SORTIE]}
+      interventionId={interventionId}
+      title="Matériel utilisé"
+      description="Article sorti du stock pour cette intervention"
+      onSaved={({ article, quantite }) =>
+        onSaved({ designation: article.designation, quantite, unite: article.unite })
+      }
+      onClose={onClose}
+    />
   );
 }

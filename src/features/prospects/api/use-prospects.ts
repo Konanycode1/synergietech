@@ -11,6 +11,14 @@ import type {
 import type { BesoinType, Contrat, Note, Prospect, ProspectStatut, Source } from "@/types";
 
 export type CreateProspectPayload = CreateProspectDto;
+/** null efface un champ facultatif (entreprise, e-mail, commercial). */
+export type UpdateProspectPayload = Partial<
+  Omit<CreateProspectDto, "entreprise" | "email" | "commercialId" | "notes">
+> & {
+  entreprise?: string | null;
+  email?: string | null;
+  commercialId?: string | null;
+};
 
 type ApiProspectWithCommercial = ApiProspect & {
   commercial?: { name?: string | null; email?: string | null } | null;
@@ -56,6 +64,15 @@ const sourceToUi: Record<SourceProspect, Source> = {
   [SourceProspect.RESEAUX_SOCIAUX]: "réseaux sociaux",
   [SourceProspect.AUTRE]: "autre",
 };
+
+/** Conversions inverses, pour pré-remplir le formulaire de modification. */
+export const besoinToApi = Object.fromEntries(
+  Object.entries(besoinToUi).map(([api, ui]) => [ui, api]),
+) as Record<BesoinType, TypeBesoin>;
+
+export const sourceToApi = Object.fromEntries(
+  Object.entries(sourceToUi).map(([api, ui]) => [ui, api]),
+) as Record<Source, SourceProspect>;
 
 function extractItem<T>(response: ItemResponse<T>): T {
   return "data" in (response as { data?: T }) ? (response as { data: T }).data : (response as T);
@@ -107,6 +124,7 @@ function toUiProspect(prospect: ApiProspectWithCommercial): Prospect {
       prospect.commercialNom ??
       prospect.commercialId ??
       "",
+    commercialId: prospect.commercialId ?? undefined,
     notes: normalizeNotes(prospect),
     statut,
     dateCreation: prospect.createdAt,
@@ -120,7 +138,6 @@ export function useProspects() {
     apiEndpoints.prospects,
     apiRequest,
   );
-  console.log("Prospect data : ",data)
   return { prospects: extractList(data).map(toUiProspect), error, mutate, isLoading };
 }
 
@@ -130,7 +147,6 @@ export function useProspect(id?: string) {
     id ? apiEndpoints.prospectId(id) : null,
     apiRequest,
   );
-console.log("Prospect data : ")
   return {
     prospect: data ? toUiProspect(extractItem(data)) : null,
     error,
@@ -159,9 +175,9 @@ export function useProspectActions() {
     },
 
     // modifier ou mettre a jour un prospect
-    updateProspect: async (id: string, patch: Partial<Prospect>) => {
-      const prospect = await apiRequest<Prospect>(apiEndpoints.updateProspect(id), {
-        method: "PATCH",
+    updateProspect: async (id: string, patch: UpdateProspectPayload) => {
+      const prospect = await apiRequest<ApiProspect>(apiEndpoints.updateProspect(id), {
+        method: "PUT",
         body: patch,
       });
       await Promise.all([refresh(), mutate(apiEndpoints.prospectId(id))]);
@@ -169,8 +185,6 @@ export function useProspectActions() {
     },
     // changer le statut d'un prospect
     setProspectStatut: async (id: string, statut: ProspectStatut) => {
-
-      console.log("chenage statut", statut)
       const response = await apiRequest<ItemResponse<ApiProspectWithCommercial>>(
         apiEndpoints.changeStatutProspect(id),
         {

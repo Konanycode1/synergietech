@@ -16,7 +16,7 @@ export interface APIintervention {
 }
 
 export interface ApiInterventionWithRelations extends APIintervention {
-  client?: { id: string; name: string } | null;
+  client?: { id: string; name: string; companyName?: string | null } | null;
   technicien?: { id: string; name: string } | null;
 }
 

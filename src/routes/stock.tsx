@@ -2,12 +2,13 @@ import { type ComponentProps, useEffect, useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   AlertTriangle,
+  ArrowDownToLine,
   ArrowLeftRight,
+  ArrowUpFromLine,
   Boxes,
   MapPin,
   MoreVertical,
   Package,
-  PackageX,
   Pencil,
   Plus,
   Search,
@@ -120,6 +121,7 @@ export function StockPage() {
   const [editing, setEditing] = useState<Article | "new" | null>(null);
   const [mouvement, setMouvement] = useState<MouvementTarget>(null);
   const [disabling, setDisabling] = useState<Article | null>(null);
+  const [gererCategories, setGererCategories] = useState(false);
 
   const actifs = useMemo(() => articles.filter((article) => article.isActive), [articles]);
   const { categories } = useCategories();
@@ -128,7 +130,7 @@ export function StockPage() {
     () => ({
       total: actifs.length,
       valeur: actifs.reduce((sum, a) => sum + a.quantite * a.prixUnitaire, 0),
-      alertes: actifs.filter((a) => stockLevel(a) === "alerte").length,
+      aReappro: actifs.filter((a) => stockLevel(a) !== "ok").length,
       ruptures: actifs.filter((a) => stockLevel(a) === "rupture").length,
     }),
     [actifs],
@@ -166,23 +168,18 @@ export function StockPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 mb-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 mb-6">
         <StatCard icon={Boxes} label="Articles actifs" value={String(stats.total)} />
-        <StatCard icon={Wallet} label="Valeur du stock" value={formatFCFA(stats.valeur)} />
         <StatCard
           icon={AlertTriangle}
-          label="Sous le seuil"
-          value={String(stats.alertes)}
-          tone={stats.alertes ? "warning" : undefined}
+          label="À réapprovisionner"
+          value={String(stats.aReappro)}
+          tone={stats.ruptures ? "destructive" : stats.aReappro ? "warning" : undefined}
           onClick={() => setAlerteOnly(true)}
         />
-        <StatCard
-          icon={PackageX}
-          label="En rupture"
-          value={String(stats.ruptures)}
-          tone={stats.ruptures ? "destructive" : undefined}
-          onClick={() => setAlerteOnly(true)}
-        />
+        <div className="col-span-2 sm:col-span-1">
+          <StatCard icon={Wallet} label="Valeur du stock" value={formatFCFA(stats.valeur)} />
+        </div>
       </div>
 
       <Tabs defaultValue="articles">
@@ -192,9 +189,6 @@ export function StockPage() {
           </TabsTrigger>
           <TabsTrigger value="mouvements">
             <ArrowLeftRight className="h-4 w-4 mr-1.5" /> Mouvements
-          </TabsTrigger>
-          <TabsTrigger value="categories">
-            <Tags className="h-4 w-4 mr-1.5" /> Catégories
           </TabsTrigger>
         </TabsList>
 
@@ -223,6 +217,16 @@ export function StockPage() {
                   ))}
                 </SelectContent>
               </Select>
+              <Button
+                variant="outline"
+                className="shrink-0"
+                onClick={() => setGererCategories(true)}
+                title="Ajouter, renommer ou supprimer des catégories"
+              >
+                <Tags className="h-4 w-4 sm:mr-1.5" />
+                <span className="hidden sm:inline">Gérer les catégories</span>
+                <span className="sr-only sm:hidden">Gérer les catégories</span>
+              </Button>
               <label className="flex shrink-0 items-center gap-2 text-sm whitespace-nowrap">
                 <Switch checked={alerteOnly} onCheckedChange={setAlerteOnly} />
                 Alertes
@@ -280,29 +284,25 @@ export function StockPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Référence</TableHead>
-                  <TableHead>Désignation</TableHead>
+                  <TableHead>Article</TableHead>
                   <TableHead>Catégorie</TableHead>
-                  <TableHead>Emplacement</TableHead>
                   <TableHead className="text-right">Quantité</TableHead>
-                  <TableHead className="text-right">Seuil</TableHead>
-                  <TableHead className="text-right">Prix unitaire</TableHead>
                   <TableHead className="text-right">Valeur</TableHead>
-                  <TableHead className="w-10" />
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {isLoading &&
                   Array.from({ length: 4 }, (_, i) => (
                     <TableRow key={i}>
-                      <TableCell colSpan={9}>
+                      <TableCell colSpan={5}>
                         <Skeleton className="h-5 w-full" />
                       </TableCell>
                     </TableRow>
                   ))}
                 {!isLoading && filtered.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={9}>
+                    <TableCell colSpan={5}>
                       <EmptyState />
                     </TableCell>
                   </TableRow>
@@ -313,36 +313,97 @@ export function StockPage() {
                     onClick={() => setDetailId(article.id)}
                     className={cn("cursor-pointer", !article.isActive && "opacity-60")}
                   >
-                    <TableCell className="font-mono text-xs">{article.reference}</TableCell>
-                    <TableCell className="font-medium">
-                      {article.designation}
-                      {!article.isActive && (
-                        <Badge variant="outline" className="ml-2 text-[10px]">
-                          Inactif
-                        </Badge>
+                    <TableCell>
+                      <div className="font-medium">
+                        {article.designation}
+                        {!article.isActive && (
+                          <Badge variant="outline" className="ml-2 text-[10px]">
+                            Inactif
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="font-mono text-[11px] text-muted-foreground">
+                        {article.reference}
+                      </div>
+                    </TableCell>
+                    <TableCell onClick={(event) => event.stopPropagation()}>
+                      {article.categorie && article.categorieId ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCategorie(
+                              categorie === article.categorieId ? ALL : article.categorieId!,
+                            )
+                          }
+                          title={
+                            categorie === article.categorieId
+                              ? "Afficher toutes les catégories"
+                              : `Voir seulement « ${article.categorie.nom} »`
+                          }
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-colors",
+                            categorie === article.categorieId
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-muted/50 text-foreground hover:border-primary/50 hover:bg-primary/10 hover:text-primary",
+                          )}
+                        >
+                          <Tags className="h-3 w-3" />
+                          {article.categorie.nom}
+                        </button>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">-</span>
                       )}
                     </TableCell>
-                    <TableCell className="text-xs">{article.categorie?.nom ?? "-"}</TableCell>
-                    <TableCell className="text-xs">{article.emplacement ?? "-"}</TableCell>
                     <TableCell className="text-right">
                       <QuantiteBadge article={article} />
-                    </TableCell>
-                    <TableCell className="text-right text-xs tabular-nums">
-                      {article.seuilAlerte}
-                    </TableCell>
-                    <TableCell className="text-right text-xs tabular-nums whitespace-nowrap">
-                      {formatFCFA(article.prixUnitaire)}
                     </TableCell>
                     <TableCell className="text-right text-xs tabular-nums whitespace-nowrap">
                       {formatFCFA(article.prixUnitaire * article.quantite)}
                     </TableCell>
                     <TableCell onClick={(event) => event.stopPropagation()}>
-                      <ArticleMenu
-                        article={article}
-                        onMouvement={(type) => setMouvement({ articleId: article.id, type })}
-                        onEdit={() => setEditing(article)}
-                        onDisable={() => setDisabling(article)}
-                      />
+                      <div className="flex items-center justify-end gap-1">
+                        {article.isActive && (
+                          <>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 px-2"
+                              onClick={() =>
+                                setMouvement({
+                                  articleId: article.id,
+                                  type: TypeMouvementStock.ENTREE,
+                                })
+                              }
+                              title="Entrée de stock"
+                            >
+                              <ArrowDownToLine className="h-3.5 w-3.5 sm:mr-1" />
+                              <span className="hidden lg:inline">Entrée</span>
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 px-2"
+                              disabled={article.quantite <= 0}
+                              onClick={() =>
+                                setMouvement({
+                                  articleId: article.id,
+                                  type: TypeMouvementStock.SORTIE,
+                                })
+                              }
+                              title="Sortie de stock"
+                            >
+                              <ArrowUpFromLine className="h-3.5 w-3.5 sm:mr-1" />
+                              <span className="hidden lg:inline">Sortie</span>
+                            </Button>
+                          </>
+                        )}
+                        <ArticleMenu
+                          article={article}
+                          onMouvement={(type) => setMouvement({ articleId: article.id, type })}
+                          onEdit={() => setEditing(article)}
+                          onDisable={() => setDisabling(article)}
+                        />
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -354,10 +415,19 @@ export function StockPage() {
         <TabsContent value="mouvements">
           <MouvementsTab articles={articles} />
         </TabsContent>
-        <TabsContent value="categories">
-          <CategoriesTab categories={categories} />
-        </TabsContent>
       </Tabs>
+
+      <Dialog open={gererCategories} onOpenChange={setGererCategories}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Catégories</DialogTitle>
+            <DialogDescription>
+              Classez vos articles pour les retrouver plus vite.
+            </DialogDescription>
+          </DialogHeader>
+          <CategoriesTab categories={categories} />
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!detailId} onOpenChange={(open) => !open && setDetailId(null)}>
         {detailId && (
@@ -478,12 +548,6 @@ function ArticleMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => onMouvement(TypeMouvementStock.ENTREE)}>
-          Entrée de stock
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => onMouvement(TypeMouvementStock.SORTIE)}>
-          Sortie de stock
-        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => onMouvement(TypeMouvementStock.AJUSTEMENT)}>
           Ajustement d'inventaire
         </DropdownMenuItem>

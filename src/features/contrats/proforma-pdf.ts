@@ -1,7 +1,6 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
-import logoSts from "@/assets/logo.png";
 import { drawCompanyFooter } from "@/features/contrats/maintenance-contract-pdf";
 import type { Contrat } from "@/features/interface/contrats.type";
 import { formatDate, formatFCFA } from "@/lib/formatters";
@@ -38,12 +37,19 @@ export function loadProformaOptions(contratId: string): ProformaOptions {
   }
 }
 
-export function saveProformaOptions(contratId: string, options: ProformaOptions) {
-  try {
-    localStorage.setItem(storageKey(contratId), JSON.stringify(options));
-  } catch {
-    // Stockage indisponible : les textes restent utilisables pour l'impression en cours.
-  }
+/**
+ * Options du proforma d'un devis : celles enregistrées en base en priorité, puis celles
+ * saisies avant la mise à jour de l'API (gardées dans ce navigateur), puis les valeurs par défaut.
+ */
+export function proformaOptionsFromContrat(
+  contrat: Pick<Contrat, "id" | "service" | "conditionsPaiement" | "notes">,
+): ProformaOptions {
+  const local = loadProformaOptions(contrat.id);
+  return {
+    service: (contrat.service as ServiceType | null | undefined) || local.service,
+    conditions: contrat.conditionsPaiement ?? local.conditions,
+    notes: contrat.notes ?? local.notes,
+  };
 }
 
 function nombreEnLettres(nombre: number): string {
@@ -177,6 +183,26 @@ export function formatClientReference(clientId: string): string {
   return `#RC-${clientId}`;
 }
 
+/**
+ * Numéro de proforma (01STS2026, 02STS2026…). L'API l'attribue à la création et ne le modifie
+ * jamais : on l'utilise dès qu'il est présent. À défaut (réponse ancienne, devis pas encore
+ * renvoyé), on le recalcule comme l'API : rang du devis dans son année de création.
+ */
+export function numeroProforma(
+  contrat: Pick<Contrat, "id" | "createdAt" | "numero">,
+  tous: Pick<Contrat, "id" | "createdAt">[],
+): string {
+  if (contrat.numero) return contrat.numero;
+  const date = new Date(contrat.createdAt);
+  const annee = Number.isNaN(date.getTime()) ? new Date().getFullYear() : date.getFullYear();
+  const memeAnnee = tous
+    .filter((c) => new Date(c.createdAt).getFullYear() === annee)
+    .sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt) || a.id.localeCompare(b.id));
+  const index = memeAnnee.findIndex((c) => c.id === contrat.id);
+  const rang = index === -1 ? memeAnnee.length + 1 : index + 1;
+  return `${String(rang).padStart(2, "0")}STS${annee}`;
+}
+
 /** Consommables, petit matériel et main d'œuvre : listés en bas du tableau, sans numéro. */
 export function estLigneAnnexe(designation: string): boolean {
   const texte = designation
@@ -203,11 +229,11 @@ const DENSITES_TABLEAU = [
 ];
 
 /** Construit le document sans l'enregistrer. */
-export function buildProformaDoc(contrat: Contrat, options: ProformaOptions) {
-  let doc = renderProforma(contrat, options, DENSITES_TABLEAU[0]);
+export function buildProformaDoc(contrat: Contrat, options: ProformaOptions, numero?: string) {
+  let doc = renderProforma(contrat, options, DENSITES_TABLEAU[0], numero);
   for (const densite of DENSITES_TABLEAU.slice(1)) {
     if (doc.getNumberOfPages() === 1) break;
-    doc = renderProforma(contrat, options, densite);
+    doc = renderProforma(contrat, options, densite, numero);
   }
   return doc;
 }
@@ -216,6 +242,7 @@ function renderProforma(
   contrat: Contrat,
   options: ProformaOptions,
   densite: (typeof DENSITES_TABLEAU)[number],
+  numero?: string,
 ) {
   const clientName = contrat.client?.companyName || contrat.client?.name || "-";
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
@@ -234,23 +261,23 @@ function renderProforma(
   const lignes = contrat.lignes ?? [];
   const total = lignes.reduce((somme, ligne) => somme + ligne.quantite * ligne.prixUnitaire, 0);
 
-  // En-tête : logo et identité de la société à gauche, cartouche du document à droite
-  doc.addImage(logoSts, "PNG", marge, 9, 26, 26);
-
-  const xSociete = marge + 30;
+  // En-tête centré, sans logo : raison sociale puis activité (jamais plus grande que STS SARL)
+  const centrePage = largeurPage / 2;
   doc.setTextColor(...rouge);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(13);
-  doc.text("SYNERGIE TECH SOLUTIONS SARL", xSociete, 17);
+  doc.setFontSize(22);
+  doc.text("STS SARL", centrePage, 19, { align: "center" });
 
+  // Activité : plus grande et légèrement espacée, mais toujours plus petite que STS SARL
+  const activite = "Sécurité électronique, informatique et services";
+  const espacement = 0.35;
   doc.setTextColor(...gris);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8.5);
-  doc.text("Sécurité électronique, informatique et services", xSociete, 22.5);
-  doc.setFont("helvetica", "italic");
-  doc.text("La maison de la sécurité électronique", xSociete, 27);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(16);
+  const largeurActivite = doc.getTextWidth(activite) + espacement * (activite.length - 1);
+  doc.text(activite, centrePage - largeurActivite / 2, 29.5, { charSpace: espacement });
 
-  const numeroProforma = contrat.id.slice(0, 8).toUpperCase();
+  const numeroAffiche = numero ?? contrat.id.slice(0, 8).toUpperCase();
   const dateProforma = contrat.dateSignature
     ? formatDate(contrat.dateSignature)
     : formatDate(new Date().toISOString());
@@ -305,7 +332,7 @@ function renderProforma(
   doc.text("N° :", marge + 3, yNumero);
   doc.text("Date :", marge + 3, yDate);
   doc.setFont("helvetica", "bold");
-  doc.text(numeroProforma, marge + largeurCartouche - 3, yNumero, { align: "right" });
+  doc.text(numeroAffiche, marge + largeurCartouche - 3, yNumero, { align: "right" });
   doc.text(dateProforma, marge + largeurCartouche - 3, yDate, { align: "right" });
 
   // Cadre CLIENT
@@ -336,20 +363,21 @@ function renderProforma(
   });
 
   // OBJET sous les deux cadres
-  const yObjet = yBloc + hauteurClient + 6;
+  const yObjet = yBloc + hauteurClient + 8;
   doc.setTextColor(...rouge);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
+  doc.setFontSize(12.5);
   doc.text("OBJET :", marge, yObjet);
+  const xObjet = marge + doc.getTextWidth("OBJET :") + 3;
   doc.setTextColor(0, 0, 0);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.5);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(12);
   const objet: string[] = doc.splitTextToSize(
     `DEVIS / ${contrat.type}${options.service ? ` / ${options.service}` : ""}`,
-    largeurContenu - 18,
+    largeurPage - marge - xObjet,
   );
-  doc.text(objet, marge + 16, yObjet);
-  const finEntete = yObjet + (objet.length - 1) * 4.5;
+  doc.text(objet, xObjet, yObjet);
+  const finEntete = yObjet + (objet.length - 1) * 5.5 + 1;
 
   // Matériel numéroté en premier ; consommables et main d'œuvre en bas, sans numéro
   const materiel = lignes.filter((ligne) => !estLigneAnnexe(ligne.designation));
@@ -504,11 +532,12 @@ function renderProforma(
   return doc;
 }
 
-export function exportProformaPDF(contrat: Contrat, options: ProformaOptions) {
+export function exportProformaPDF(contrat: Contrat, options: ProformaOptions, numero?: string) {
   try {
     const clientName = contrat.client?.companyName || contrat.client?.name || "";
     const nomClient = (clientName || contrat.id).replace(/[\\/:*?"<>|]/g, "-").trim();
-    buildProformaDoc(contrat, options).save(`proforma-${nomClient || contrat.id}.pdf`);
+    const prefixe = numero ? `proforma-${numero}` : "proforma";
+    buildProformaDoc(contrat, options, numero).save(`${prefixe}-${nomClient || contrat.id}.pdf`);
   } catch (error) {
     console.error("Erreur lors de l'export PDF :", error);
     alert(

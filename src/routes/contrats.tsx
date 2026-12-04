@@ -1,7 +1,7 @@
 import { useSearchParams } from "react-router-dom";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMemo, useState, useEffect } from "react";
-import { Plus, AlertTriangle, FileSignature, Trash2 } from "lucide-react";
+import { useMemo, useState, useEffect, useRef } from "react";
+import { Plus, AlertTriangle, FileDown, FileSignature, Search, Trash2, X } from "lucide-react";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { z } from "zod";
 import {
@@ -11,7 +11,14 @@ import {
   type ServiceType,
   totalLignes,
 } from "@/types";
-import { useContrat, useContratActions, useContrats } from "@/features/contrats/api/use-contrats";
+import {
+  useContrat,
+  useContratActions,
+  useContratEntretiens,
+  useContrats,
+} from "@/features/contrats/api/use-contrats";
+import { exportMaintenanceContractPDF } from "@/features/contrats/maintenance-contract-pdf";
+import type { Contrat, ContratEntretien, LigneContrat } from "@/features/interface/contrats.type";
 import { MaintenanceContractDialog } from "@/features/contrats/components/MaintenanceContractDialog";
 import {
   DEFAULT_PROFORMA_OPTIONS,
@@ -19,8 +26,8 @@ import {
   exportProformaPDF,
   LIGNES_ANNEXES_PAR_DEFAUT,
   formatClientReference,
-  loadProformaOptions,
-  saveProformaOptions,
+  numeroProforma,
+  proformaOptionsFromContrat,
   type ProformaOptions,
 } from "@/features/contrats/proforma-pdf";
 import { FieldError } from "@/components/PhoneField";
@@ -110,6 +117,8 @@ export function ContratsPage() {
   const { clients } = useClients();
   const [openNew, setOpenNew] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [contratEntretienId, setContratEntretienId] = useState<string | null>(null);
+  const contratEntretien = contrats.find((c) => c.id === contratEntretienId);
   const [searchParams] = useSearchParams();
   const openContratId = searchParams.get("open");
 
@@ -135,6 +144,48 @@ export function ContratsPage() {
     [clients],
   );
 
+  const [search, setSearch] = useState("");
+  const [statutFiltre, setStatutFiltre] = useState<ContratStatut | "TOUS">("TOUS");
+  const [typeFiltre, setTypeFiltre] = useState<ContratType | "TOUS">("TOUS");
+  const [echeanceSeule, setEcheanceSeule] = useState(false);
+  const filtresActifs =
+    search.trim() !== "" || statutFiltre !== "TOUS" || typeFiltre !== "TOUS" || echeanceSeule;
+
+  const resetFiltres = () => {
+    setSearch("");
+    setStatutFiltre("TOUS");
+    setTypeFiltre("TOUS");
+    setEcheanceSeule(false);
+  };
+
+  const clientDe = (c: (typeof contrats)[number]) => {
+    const client = clientsById.get(c.clientId) ?? c.client;
+    return { nom: client?.name || "", entreprise: client?.companyName || "" };
+  };
+
+  const filtered = sorted.filter((c) => {
+    if (statutFiltre !== "TOUS" && c.statut !== statutFiltre) return false;
+    if (typeFiltre !== "TOUS" && c.type !== typeFiltre) return false;
+    if (echeanceSeule) {
+      const j = c.dateEcheance ? daysUntil(c.dateEcheance) : -1;
+      if (!(j >= 0 && j <= 30 && c.statut !== "RESILIE" && c.statut !== "BROUILLON")) return false;
+    }
+    const q = search.trim().toLocaleLowerCase("fr-FR");
+    if (!q) return true;
+    const { nom, entreprise } = clientDe(c);
+    return [
+      numeroProforma(c, contrats),
+      nom,
+      entreprise,
+      c.type,
+      c.statut,
+      proformaOptionsFromContrat(c).service,
+      String(c.montant),
+    ]
+      .filter(Boolean)
+      .some((v) => String(v).toLocaleLowerCase("fr-FR").includes(q));
+  });
+
   return (
     <div className="p-6 lg:p-8">
       <PageHeader
@@ -152,10 +203,69 @@ export function ContratsPage() {
         }
       />
 
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="relative w-full lg:max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Client, entreprise, service, montant…"
+            className="pl-9"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select
+            value={statutFiltre}
+            onValueChange={(v) => setStatutFiltre(v as ContratStatut | "TOUS")}
+          >
+            <SelectTrigger className="w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="TOUS">Tous les statuts</SelectItem>
+              {STATUTS.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {s}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={typeFiltre} onValueChange={(v) => setTypeFiltre(v as ContratType | "TOUS")}>
+            <SelectTrigger className="w-44">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="TOUS">Tous les types</SelectItem>
+              {TYPES.map((t) => (
+                <SelectItem key={t} value={t}>
+                  {t}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            type="button"
+            variant={echeanceSeule ? "default" : "outline"}
+            onClick={() => setEcheanceSeule((v) => !v)}
+          >
+            <AlertTriangle className="mr-1.5 h-4 w-4" /> Échéance ≤ 30 j
+          </Button>
+          {filtresActifs && (
+            <Button type="button" variant="ghost" onClick={resetFiltres}>
+              <X className="mr-1.5 h-4 w-4" /> Réinitialiser
+            </Button>
+          )}
+        </div>
+        <Badge variant="outline" className="w-fit lg:ml-auto">
+          {filtered.length} / {contrats.length} devis
+        </Badge>
+      </div>
+
       <Card>
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead>N°</TableHead>
               <TableHead>Client</TableHead>
               <TableHead>Type</TableHead>
               <TableHead>Service</TableHead>
@@ -163,30 +273,42 @@ export function ContratsPage() {
               <TableHead>Signature</TableHead>
               <TableHead>Échéance</TableHead>
               <TableHead>Statut</TableHead>
+              <TableHead className="text-right">Exporter</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {sorted.map((c) => {
+            {filtered.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={9} className="py-8 text-center text-sm text-muted-foreground">
+                  {filtresActifs ? "Aucun devis ne correspond aux filtres." : "Aucun devis pour le moment."}
+                </TableCell>
+              </TableRow>
+            )}
+            {filtered.map((c) => {
+              const { nom, entreprise } = clientDe(c);
               const j =c.dateEcheance ? daysUntil(c.dateEcheance) : -1;
               const alerte =
                 j >= 0 && j <= 30 && c.statut !== "RESILIE" && c.statut !== "BROUILLON";
               return (
                 <TableRow key={c.id} onClick={() => setDetailId(c.id)} className="cursor-pointer">
-                  <TableCell className="font-medium">
-                    {c.client?.companyName || c.client?.name ||
-                      clientsById.get(c.clientId)?.companyName ||
-                      clientsById.get(c.clientId)?.name ||
-                      "-"}
+                  <TableCell className="whitespace-nowrap font-mono text-xs">
+                    {numeroProforma(c, contrats)}
+                  </TableCell>
+                  <TableCell>
+                    <div className="font-medium">{nom || "-"}</div>
+                    {entreprise && (
+                      <div className="text-xs text-muted-foreground">{entreprise}</div>
+                    )}
                   </TableCell>
                   <TableCell className="text-xs">{c.type}</TableCell>
-                  <TableCell className="text-xs">{loadProformaOptions(c.id).service || "-"}</TableCell>
+                  <TableCell className="text-xs">{proformaOptionsFromContrat(c).service || "-"}</TableCell>
                   <TableCell className="text-right font-mono text-xs">
                     {formatFCFA(c.montant)}
                   </TableCell>
                   <TableCell className="text-xs">{formatDate(c.dateSignature)}</TableCell>
                   <TableCell className="text-xs">
                     <div className="flex items-center gap-1.5">
-                       {c.dateSignature ? formatDate(c.dateSignature) : "-"}
+                      {c.dateEcheance ? formatDate(c.dateEcheance) : "-"}
                       {alerte && (
                         <Badge
                           variant="outline"
@@ -203,6 +325,26 @@ export function ContratsPage() {
                       {c.statut}
                     </Badge>
                   </TableCell>
+                  <TableCell className="text-right" onClick={(event) => event.stopPropagation()}>
+                    <div className="flex justify-end gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setDetailId(c.id)}
+                        title="Ouvrir le devis pour l'exporter en PDF"
+                      >
+                        <FileDown className="mr-1 h-3.5 w-3.5" /> Devis
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setContratEntretienId(c.id)}
+                        title="Générer le contrat d'entretien en PDF"
+                      >
+                        <FileSignature className="mr-1 h-3.5 w-3.5" /> Contrat
+                      </Button>
+                    </div>
+                  </TableCell>
                 </TableRow>
               );
             })}
@@ -212,6 +354,19 @@ export function ContratsPage() {
 
       <Dialog open={!!detailId} onOpenChange={(o) => !o && setDetailId(null)}>
         {detailId && <ContratDetail key={detailId} id={detailId} onClose={() => setDetailId(null)} />}
+      </Dialog>
+
+      <Dialog
+        open={!!contratEntretien}
+        onOpenChange={(o) => !o && setContratEntretienId(null)}
+      >
+        {contratEntretien && (
+          <MaintenanceContractDialog
+            key={contratEntretien.id}
+            source={contratEntretien}
+            onClose={() => setContratEntretienId(null)}
+          />
+        )}
       </Dialog>
     </div>
   );
@@ -226,6 +381,7 @@ function ContratDetail({
   onClose: () => void;
 }) {
   const { contrat } = useContrat(id);
+  const { contrats: tousLesContrats } = useContrats();
   const { client: linkedClient } = useClient(contrat?.clientId);
   const {
     updateContrat,
@@ -240,14 +396,42 @@ function ContratDetail({
     prixUnitaire: 0,
   });
   const [openMaintenance, setOpenMaintenance] = useState(false);
-  const [proforma, setProforma] = useState(() => loadProformaOptions(id));
+  const { entretiens } = useContratEntretiens(id);
+  const [proforma, setProforma] = useState<ProformaOptions | null>(null);
+  const proformaRef = useRef<ProformaOptions | null>(null);
+
+  // Les options du proforma viennent du devis chargé depuis l'API (une seule fois).
+  useEffect(() => {
+    if (contrat && !proformaRef.current) {
+      const initial = proformaOptionsFromContrat(contrat);
+      proformaRef.current = initial;
+      setProforma(initial);
+    }
+  }, [contrat]);
+
   const updateProforma = (patch: Partial<ProformaOptions>) => {
-    const next = { ...proforma, ...patch };
-    setProforma(next);
-    saveProformaOptions(id, next);
+    setProforma((current) => (current ? { ...current, ...patch } : current));
   };
 
-  if (!contrat) return null;
+  /** Enregistre en base les options qui ont changé. */
+  const enregistrerProforma = async (options = proforma) => {
+    if (!contrat || !options) return true;
+    const patch: Partial<Contrat> = {};
+    if (options.service !== (contrat.service ?? "")) patch.service = options.service || null;
+    if (options.conditions !== (contrat.conditionsPaiement ?? ""))
+      patch.conditionsPaiement = options.conditions;
+    if (options.notes !== (contrat.notes ?? "")) patch.notes = options.notes;
+    if (Object.keys(patch).length === 0) return true;
+    try {
+      await updateContrat(id, patch);
+      return true;
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "L'enregistrement du proforma a échoué."));
+      return false;
+    }
+  };
+
+  if (!contrat || !proforma) return null;
 
   const client = linkedClient ?? contrat.client;
   const clientName = client?.companyName || client?.name || "Client non renseigné";
@@ -358,40 +542,13 @@ function ContratDetail({
             <div className="text-right">Total</div>
             <div />
           </div>
-         {trierLignes(contrat.lignes ?? []).map((l) => (
-            <div
-              key={l.id}
-              className="grid grid-cols-[1fr_80px_130px_130px_36px] gap-2 px-3 py-1.5 items-center border-t"
-            >
-              <Input
-                className="h-8"
-                value={l.designation}
-                onChange={(e) => updateLigne(id, l.id, { designation: e.target.value })}
-              />
-              <Input
-                type="number"
-                min={1}
-                className="h-8 text-center"
-                value={l.quantite}
-                onChange={(e) => updateLigne(id, l.id, { quantite: Number(e.target.value) })}
-              />
-              <Input
-                type="number"
-                min={0}
-                className="h-8 text-right font-mono"
-                value={l.prixUnitaire}
-                onChange={(e) => updateLigne(id, l.id, { prixUnitaire: Number(e.target.value) })}
-              />
-              <div className="text-right font-mono text-sm">
-                {formatFCFA(l.quantite * l.prixUnitaire)}
-              </div>
-              <button
-                onClick={() => removeLigne(id, l.id)}
-                className="text-muted-foreground hover:text-destructive justify-self-center"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
+          {trierLignes(contrat.lignes ?? []).map((l) => (
+            <LigneDevisRow
+              key={`${l.id}-${l.designation}-${l.quantite}-${l.prixUnitaire}`}
+              ligne={l}
+              onSave={(patch) => updateLigne(id, l.id, patch)}
+              onRemove={() => removeLigne(id, l.id)}
+            />
           ))}
           {(contrat.lignes ?? []).length === 0 && (
             <div className="px-3 py-3 text-xs text-muted-foreground border-t">
@@ -465,7 +622,10 @@ function ContratDetail({
           <Label>Service</Label>
           <Select
             value={proforma.service}
-            onValueChange={(service: ServiceType) => updateProforma({ service })}
+            onValueChange={(service: ServiceType) => {
+              updateProforma({ service });
+              void enregistrerProforma({ ...proforma, service });
+            }}
           >
             <SelectTrigger>
               <SelectValue placeholder="Choisir un service" />
@@ -486,6 +646,7 @@ function ContratDetail({
             rows={3}
             value={proforma.conditions}
             onChange={(e) => updateProforma({ conditions: e.target.value })}
+            onBlur={() => void enregistrerProforma()}
           />
         </div>
         <div>
@@ -495,6 +656,7 @@ function ContratDetail({
             rows={5}
             value={proforma.notes}
             onChange={(e) => updateProforma({ notes: e.target.value })}
+            onBlur={() => void enregistrerProforma()}
           />
         </div>
       </div>
@@ -512,17 +674,33 @@ function ContratDetail({
         </Button>
       </div>
 
+      {entretiens.length > 0 && (
+        <EntretiensList entretiens={entretiens} clientName={clientName} client={client} />
+      )}
+
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           Fermer
-          </Button>
-           <Button variant="outline" onClick={() => exportProformaPDF(contratWithClient, proforma)}>
-            Exporter en PDF
         </Button>
         <Button
+          variant="outline"
           onClick={() => {
-            toast.success("Devis enregistré");
-            onClose();
+            void enregistrerProforma();
+            exportProformaPDF(
+              contratWithClient,
+              proforma,
+              numeroProforma(contratWithClient, tousLesContrats),
+            );
+          }}
+        >
+          Exporter en PDF
+        </Button>
+        <Button
+          onClick={async () => {
+            if (await enregistrerProforma()) {
+              toast.success("Devis enregistré");
+              onClose();
+            }
           }}
         >
           Enregistrer
@@ -622,9 +800,11 @@ function NewContratDialog({ onClose }: { onClose: () => void }) {
   dateSignature: now.toISOString(),
   dateEcheance: echeance.toISOString(),
   dureeMois: values.dureeMois,
+  service: values.service,
+  conditionsPaiement: DEFAULT_PROFORMA_OPTIONS.conditions,
+  notes: DEFAULT_PROFORMA_OPTIONS.notes,
   lignes: lignesValides,
 });
-      saveProformaOptions(contratId, { ...DEFAULT_PROFORMA_OPTIONS, service: values.service });
       toast.success("Devis créé — CA dashboard mis à jour");
       onClose();
     } catch (error) {
@@ -882,5 +1062,154 @@ function NewContratDialog({ onClose }: { onClose: () => void }) {
         </DialogContent>
       
         
+  );
+}
+
+/** Ligne du devis : modifiable librement, enregistrée quand on quitte le champ. */
+function LigneDevisRow({
+  ligne,
+  onSave,
+  onRemove,
+}: {
+  ligne: LigneContrat;
+  onSave: (patch: Partial<LigneContrat>) => Promise<unknown>;
+  onRemove: () => Promise<unknown>;
+}) {
+  const [designation, setDesignation] = useState(ligne.designation);
+  const [quantite, setQuantite] = useState(String(ligne.quantite));
+  const [prix, setPrix] = useState(String(ligne.prixUnitaire));
+
+  const enregistrer = async () => {
+    const patch: Partial<LigneContrat> = {};
+    const q = Number(quantite);
+    const pu = Number(prix);
+    if (designation.trim() && designation.trim() !== ligne.designation)
+      patch.designation = designation.trim();
+    if (Number.isInteger(q) && q >= 1 && q !== ligne.quantite) patch.quantite = q;
+    if (Number.isInteger(pu) && pu >= 0 && pu !== ligne.prixUnitaire) patch.prixUnitaire = pu;
+
+    if (Object.keys(patch).length === 0) {
+      // Valeur invalide ou inchangée : on revient à la valeur enregistrée.
+      setDesignation(ligne.designation);
+      setQuantite(String(ligne.quantite));
+      setPrix(String(ligne.prixUnitaire));
+      return;
+    }
+    try {
+      await onSave(patch);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "La modification de la ligne a échoué."));
+      setDesignation(ligne.designation);
+      setQuantite(String(ligne.quantite));
+      setPrix(String(ligne.prixUnitaire));
+    }
+  };
+
+  const valider = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") event.currentTarget.blur();
+  };
+
+  return (
+    <div className="grid grid-cols-[1fr_80px_130px_130px_36px] gap-2 px-3 py-1.5 items-center border-t">
+      <Input
+        className="h-8"
+        value={designation}
+        onChange={(e) => setDesignation(e.target.value)}
+        onBlur={() => void enregistrer()}
+        onKeyDown={valider}
+      />
+      <Input
+        type="number"
+        min={1}
+        className="h-8 text-center"
+        value={quantite}
+        onChange={(e) => setQuantite(e.target.value)}
+        onBlur={() => void enregistrer()}
+        onKeyDown={valider}
+      />
+      <Input
+        type="number"
+        min={0}
+        className="h-8 text-right font-mono"
+        value={prix}
+        onChange={(e) => setPrix(e.target.value)}
+        onBlur={() => void enregistrer()}
+        onKeyDown={valider}
+      />
+      <div className="text-right font-mono text-sm">
+        {formatFCFA((Number(quantite) || 0) * (Number(prix) || 0))}
+      </div>
+      <button
+        type="button"
+        onClick={() =>
+          void onRemove().catch((error) =>
+            toast.error(getApiErrorMessage(error, "La suppression de la ligne a échoué.")),
+          )
+        }
+        className="text-muted-foreground hover:text-destructive justify-self-center"
+        aria-label="Supprimer la ligne"
+      >
+        <Trash2 className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+}
+
+const PERIODICITE_LABEL: Record<ContratEntretien["periodicite"], string> = {
+  MENSUELLE: "mois",
+  TRIMESTRIELLE: "trimestre",
+  SEMESTRIELLE: "semestre",
+  ANNUELLE: "an",
+};
+
+/** Contrats d'entretien déjà générés pour ce devis, téléchargeables à nouveau. */
+function EntretiensList({
+  entretiens,
+  clientName,
+  client,
+}: {
+  entretiens: ContratEntretien[];
+  clientName: string;
+  client?: Contrat["client"];
+}) {
+  const telecharger = (e: ContratEntretien) => {
+    exportMaintenanceContractPDF({
+      title: e.titre,
+      clientName,
+      clientRepresentative: client?.companyName ? client.name : undefined,
+      clientAddress: e.siteDescription || client?.address,
+      service: e.service,
+      siteDescription: e.siteDescription ?? "",
+      frequency: e.frequence,
+      periodAmount: e.montantPeriode,
+      billingPeriod: e.periodicite,
+      durationMonths: e.dureeMois,
+      startDate: e.dateDebut,
+      tacitRenewal: e.reconductionTacite,
+      outOfContractFee: e.fraisHorsContrat,
+    });
+  };
+
+  return (
+    <div className="space-y-2 rounded-lg border p-4">
+      <div className="text-sm font-medium">Contrats d'entretien générés ({entretiens.length})</div>
+      <ul className="divide-y">
+        {entretiens.map((e) => (
+          <li key={e.id} className="flex items-center justify-between gap-3 py-2">
+            <div className="min-w-0">
+              <div className="truncate text-sm">{e.titre}</div>
+              <div className="text-xs text-muted-foreground">
+                {formatFCFA(e.montantPeriode)} / {PERIODICITE_LABEL[e.periodicite]} ·{" "}
+                {e.dureeMois} mois · début {formatDate(e.dateDebut)} · créé le{" "}
+                {formatDate(e.createdAt)}
+              </div>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => telecharger(e)}>
+              <FileDown className="mr-1 h-3.5 w-3.5" /> PDF
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

@@ -19,7 +19,14 @@ import { PageHeader } from "@/components/PageHeader";
 import { useProspects } from "@/features/prospects/api/use-prospects";
 import { useContrats } from "@/features/contrats/api/use-contrats";
 import { useInterventions } from "@/features/interventions/api/use-interventions";
+import { StatutContrat } from "@/features/interface/enum";
+import type { Contrat } from "@/features/interface/contrats.type";
+import { TYPE_LABEL } from "@/features/interventions/labels";
 import { daysUntil, formatDate, formatFCFA } from "@/lib/formatters";
+
+/** Contrats qui rapportent : actifs ou en cours de renouvellement. */
+const estEnCours = (c: Contrat) =>
+  c.statut === StatutContrat.ACTIF || c.statut === StatutContrat.RENOUVELLEMENT;
 
 const MOIS_COURTS = [
   "janv.",
@@ -46,19 +53,22 @@ export function Dashboard() {
     const clos = prospects.filter((p) => ["Converti", "Perdu"].includes(p.statut)).length;
     const convertis = prospects.filter((p) => p.statut === "Converti").length;
     const tauxConv = clos > 0 ? Math.round((convertis / clos) * 100) : 0;
-    const caActif = contrats
-      .filter((c) => c.statut === "Actif" || c.statut === "En renouvellement")
-      .reduce((s, c) => s + c.montant, 0);
+    const caActif = contrats.filter(estEnCours).reduce((s, c) => s + c.montant, 0);
     const now = new Date();
     const weekEnd = new Date(now);
     weekEnd.setDate(now.getDate() + 7);
     const semaineIntv = interventions.filter((i) => {
       const d = new Date(i.dateHeure);
-      return d >= now && d <= weekEnd && i.statut === "Planifiée";
+      return d >= now && d <= weekEnd && i.statut === "PLANIFIEE";
     }).length;
     const echeance = contrats.filter((c) => {
-      const j = daysUntil(c.echeance);
-      return j >= 0 && j <= 30 && c.statut !== "Résilié" && c.statut !== "Brouillon";
+      const j = daysUntil(c.dateEcheance);
+      return (
+        j >= 0 &&
+        j <= 30 &&
+        c.statut !== StatutContrat.RESILIE &&
+        c.statut !== StatutContrat.BROUILLON
+      );
     }).length;
     return { actifs, tauxConv, caActif, semaineIntv, echeance };
   }, [prospects, contrats, interventions]);
@@ -98,9 +108,10 @@ export function Dashboard() {
 
   const caParService = useMemo(() => {
     const map = new Map<string, number>();
-    contrats
-      .filter((c) => c.statut === "Actif" || c.statut === "En renouvellement")
-      .forEach((c) => map.set(c.besoin, (map.get(c.besoin) || 0) + c.montant));
+    contrats.filter(estEnCours).forEach((c) => {
+      const service = c.service?.trim() || c.type;
+      map.set(service, (map.get(service) || 0) + c.montant);
+    });
     return [...map.entries()].map(([name, value]) => ({ name, value }));
   }, [contrats]);
 
@@ -115,22 +126,22 @@ export function Dashboard() {
         texte: `Nouveau prospect : ${lastProspect.nom}${lastProspect.entreprise ? ` (${lastProspect.entreprise})` : ""}`,
         type: "Prospect",
       });
-    const lastContrat = [...contrats].sort(
-      (a, b) => +new Date(b.dateSignature) - +new Date(a.dateSignature),
-    )[0];
-    if (lastContrat)
+    const lastContrat = contrats
+      .filter((c) => c.dateSignature)
+      .sort((a, b) => +new Date(b.dateSignature!) - +new Date(a.dateSignature!))[0];
+    if (lastContrat?.dateSignature)
       items.push({
         date: lastContrat.dateSignature,
-        texte: `Contrat ${lastContrat.type.toLowerCase()} — ${lastContrat.clientNom} (${formatFCFA(lastContrat.montant)})`,
+        texte: `Contrat ${lastContrat.type.toLowerCase()} — ${lastContrat.client?.name ?? "client"} (${formatFCFA(lastContrat.montant)})`,
         type: "Contrat",
       });
     const lastIntv = [...interventions]
-      .filter((i) => i.statut === "Terminée")
+      .filter((i) => i.statut === "TERMINEE")
       .sort((a, b) => +new Date(b.dateHeure) - +new Date(a.dateHeure))[0];
     if (lastIntv)
       items.push({
         date: lastIntv.dateHeure,
-        texte: `Intervention terminée : ${lastIntv.type} — ${lastIntv.clientNom}`,
+        texte: `Intervention terminée : ${TYPE_LABEL[lastIntv.type]} — ${lastIntv.clientNom}`,
         type: "Intervention",
       });
     return items.sort((a, b) => +new Date(b.date) - +new Date(a.date));

@@ -15,11 +15,17 @@ import {
   Building2,
   User as UserIcon,
   Search,
+  Pencil,
 } from "lucide-react";
 import { PROSPECT_STATUTS, BESOINS, type ProspectStatut, type Prospect } from "@/types";
 import { useUsers } from "@/features/equipe/api/use-equipe";
 import { RoleSTS, SourceProspect, TypeBesoin } from "@/features/interface/enum";
-import { useProspectActions, useProspects } from "@/features/prospects/api/use-prospects";
+import {
+  besoinToApi,
+  sourceToApi,
+  useProspectActions,
+  useProspects,
+} from "@/features/prospects/api/use-prospects";
 import { getApiErrorMessage } from "@/lib/api/client";
 import { formatDate } from "@/lib/formatters";
 import { validateName, validateEmail, stripDigits } from "@/lib/validation";
@@ -27,6 +33,7 @@ import {
   PhoneField,
   FieldError,
   composePhone,
+  splitPhone,
   validateDialCode,
   validateNationalNumber,
 } from "@/components/PhoneField";
@@ -108,6 +115,10 @@ const prospectFormSchema = z
       context.addIssue({ code: "custom", path: ["telephone"], message: numeroError });
     }
 
+    if (values.entreprise && values.entreprise.length < 2) {
+      context.addIssue({ code: "custom", path: ["entreprise"], message: "Au moins 2 caractères" });
+    }
+
     const emailError = validateEmail(values.email, false);
     if (emailError) context.addIssue({ code: "custom", path: ["email"], message: emailError });
   });
@@ -183,6 +194,7 @@ export function ProspectsPage() {
   });
   const [openNew, setOpenNew] = useState(false);
   const [detail, setDetail] = useState<Prospect | null>(null);
+  const [editing, setEditing] = useState<Prospect | null>(null);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = { Tous: prospects.length };
@@ -218,7 +230,7 @@ export function ProspectsPage() {
                 <Plus className="h-4 w-4 mr-1.5" /> Nouveau prospect
               </Button>
             </DialogTrigger>
-            <NewProspectDialog onClose={() => setOpenNew(false)} />
+            {openNew && <ProspectFormDialog onClose={() => setOpenNew(false)} />}
           </Dialog>
         }
       />
@@ -384,6 +396,19 @@ export function ProspectsPage() {
                             {p.notes.length}
                           </span>
                         )}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setEditing(p);
+                          }}
+                          aria-label={`Modifier ${p.nom}`}
+                          title="Modifier"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
                         <StatutMenu prospectId={p.id} />
                       </div>
                     </td>
@@ -437,7 +462,26 @@ export function ProspectsPage() {
       </div>
 
       <Dialog open={!!detail} onOpenChange={(o) => !o && setDetail(null)}>
-        {detail && <ProspectDetailDialog prospect={detail} onClose={() => setDetail(null)} />}
+        {detail && (
+          <ProspectDetailDialog
+            prospect={detail}
+            onClose={() => setDetail(null)}
+            onEdit={(p) => {
+              setDetail(null);
+              setEditing(p);
+            }}
+          />
+        )}
+      </Dialog>
+
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+        {editing && (
+          <ProspectFormDialog
+            key={editing.id}
+            prospect={editing}
+            onClose={() => setEditing(null)}
+          />
+        )}
       </Dialog>
     </div>
   );
@@ -475,8 +519,11 @@ function StatutMenu({ prospectId }: { prospectId: string }) {
   );
 }
 
-function NewProspectDialog({ onClose }: { onClose: () => void }) {
-  const { addProspect } = useProspectActions();
+/** Création (sans `prospect`) ou modification d'un prospect existant. */
+function ProspectFormDialog({ prospect, onClose }: { prospect?: Prospect; onClose: () => void }) {
+  const { addProspect, updateProspect } = useProspectActions();
+  const isEdit = !!prospect;
+  const phone = prospect ? splitPhone(prospect.telephone) : null;
   const { users } = useUsers();
   const commerciaux = useMemo(
     () => users.filter((user) => user.role === RoleSTS.COMMERCIAL && user.isActive),
@@ -490,24 +537,52 @@ function NewProspectDialog({ onClose }: { onClose: () => void }) {
     formState: { errors, isSubmitting },
   } = useForm<ProspectFormValues>({
     resolver: zodResolver(prospectFormSchema),
-    defaultValues: {
-      nom: "",
-      entreprise: "",
-      indicatif: "225",
-      telephone: "",
-      email: "",
-      adresse: "",
-      typeBesoin: TypeBesoin.VIDEOSURVEILLANCE,
-      source: SourceProspect.SITE_WEB,
-      notes: "",
-      commercialId: commerciaux[0]?.id ?? "",
-    },
+    defaultValues: prospect
+      ? {
+          nom: prospect.nom,
+          entreprise: prospect.entreprise ?? "",
+          indicatif: phone?.indicatif || "225",
+          telephone: phone?.national ?? "",
+          email: prospect.email,
+          adresse: prospect.adresse,
+          typeBesoin: besoinToApi[prospect.besoin] ?? TypeBesoin.VIDEOSURVEILLANCE,
+          source: sourceToApi[prospect.source] ?? SourceProspect.AUTRE,
+          notes: "",
+          commercialId: prospect.commercialId ?? "",
+        }
+      : {
+          nom: "",
+          entreprise: "",
+          indicatif: "225",
+          telephone: "",
+          email: "",
+          adresse: "",
+          typeBesoin: TypeBesoin.VIDEOSURVEILLANCE,
+          source: SourceProspect.SITE_WEB,
+          notes: "",
+          commercialId: commerciaux[0]?.id ?? "",
+        },
   });
 
   const submit = async (values: ProspectFormValues) => {
     clearErrors("root.server");
 
     try {
+      if (prospect) {
+        await updateProspect(prospect.id, {
+          nom: values.nom,
+          entreprise: values.entreprise || null,
+          telephone: composePhone(values.indicatif, values.telephone),
+          email: values.email || null,
+          adresse: values.adresse,
+          typeBesoin: values.typeBesoin,
+          source: values.source,
+          commercialId: values.commercialId || null,
+        });
+        toast.success("Prospect modifié");
+        onClose();
+        return;
+      }
       await addProspect({
         nom: values.nom,
         entreprise: values.entreprise || undefined,
@@ -522,7 +597,10 @@ function NewProspectDialog({ onClose }: { onClose: () => void }) {
       toast.success("Prospect créé");
       onClose();
     } catch (error) {
-      const message = getApiErrorMessage(error, "La création du prospect a échoué.");
+      const message = getApiErrorMessage(
+        error,
+        isEdit ? "La modification du prospect a échoué." : "La création du prospect a échoué.",
+      );
       setError("root.server", { type: "server", message });
       toast.error(message);
     }
@@ -531,8 +609,12 @@ function NewProspectDialog({ onClose }: { onClose: () => void }) {
   return (
     <DialogContent className="max-w-lg">
       <DialogHeader>
-        <DialogTitle>Nouveau prospect</DialogTitle>
-        <DialogDescription>Créer une fiche prospect dans le pipeline</DialogDescription>
+        <DialogTitle>{isEdit ? "Modifier le prospect" : "Nouveau prospect"}</DialogTitle>
+        <DialogDescription>
+          {isEdit
+            ? "Corriger les informations de la fiche prospect"
+            : "Créer une fiche prospect dans le pipeline"}
+        </DialogDescription>
       </DialogHeader>
       <form onSubmit={handleSubmit(submit)} className="grid grid-cols-2 gap-3">
         <div className="col-span-2">
@@ -651,7 +733,7 @@ function NewProspectDialog({ onClose }: { onClose: () => void }) {
           />
           <FieldError message={errors.source?.message} />
         </div>
-        <div className="col-span-2">
+        <div className={isEdit ? "hidden" : "col-span-2"}>
           <Label>Notes</Label>
           <Controller
             name="notes"
@@ -701,7 +783,13 @@ function NewProspectDialog({ onClose }: { onClose: () => void }) {
             Annuler
           </Button>
           <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? "Création..." : "Créer"}
+            {isSubmitting
+              ? isEdit
+                ? "Enregistrement..."
+                : "Création..."
+              : isEdit
+                ? "Enregistrer"
+                : "Créer"}
           </Button>
         </DialogFooter>
       </form>
@@ -709,7 +797,15 @@ function NewProspectDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function ProspectDetailDialog({ prospect, onClose }: { prospect: Prospect; onClose: () => void }) {
+function ProspectDetailDialog({
+  prospect,
+  onClose,
+  onEdit,
+}: {
+  prospect: Prospect;
+  onClose: () => void;
+  onEdit: (prospect: Prospect) => void;
+}) {
   const {
     addNote,
     convertirProspect: convertir,
@@ -798,6 +894,10 @@ function ProspectDetailDialog({ prospect, onClose }: { prospect: Prospect; onClo
             ))}
           </SelectContent>
         </Select>
+        <Button variant="outline" onClick={() => onEdit(p)}>
+          <Pencil className="h-4 w-4 mr-1.5" />
+          Modifier
+        </Button>
         {p.statut !== "Converti" && (
           <Button onClick={() => void convertirEnClient()}>
             <ArrowRight className="h-4 w-4 mr-1.5" />

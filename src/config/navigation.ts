@@ -6,42 +6,55 @@ export type NavigationIcon =
   | "interventions"
   | "stock"
   | "team"
-  | "applicants";
+  | "applicants"
+  | "users"
+  | "settings";
 
 export type AppSection = "admin" | "secretaire" | "commercial" | "technicien";
+
+export type NavigationGroup = "Pilotage" | "Commercial" | "Opérations" | "Organisation" | "Compte";
 
 export interface NavigationItem {
   path: string;
   label: string;
   icon: NavigationIcon;
+  group: NavigationGroup;
 }
 
 export const NAVIGATION_BY_SECTION: Record<AppSection, readonly NavigationItem[]> = {
   admin: [
-    { path: "home", label: "Tableau de bord", icon: "dashboard" },
-    { path: "prospects", label: "Prospects", icon: "prospects" },
-    { path: "contracts", label: "Devis", icon: "contracts" },
-    { path: "clients", label: "Clients", icon: "clients" },
-    { path: "interventions", label: "Interventions", icon: "interventions" },
-    { path: "stock", label: "Stock", icon: "stock" },
-    { path: "equipes", label: "Équipe", icon: "team" },
-    { path: "applicants", label: "Candidatures", icon: "applicants" },
+    { path: "home", label: "Tableau de bord", icon: "dashboard", group: "Pilotage" },
+    { path: "prospects", label: "Prospects", icon: "prospects", group: "Commercial" },
+    { path: "contracts", label: "Devis", icon: "contracts", group: "Commercial" },
+    { path: "clients", label: "Clients", icon: "clients", group: "Commercial" },
+    { path: "interventions", label: "Interventions", icon: "interventions", group: "Opérations" },
+    { path: "stock", label: "Stock", icon: "stock", group: "Opérations" },
+    { path: "equipes", label: "Équipe", icon: "team", group: "Organisation" },
+    { path: "applicants", label: "Candidatures", icon: "applicants", group: "Organisation" },
+    { path: "utilisateurs", label: "Utilisateurs & Rôles", icon: "users", group: "Organisation" },
+    { path: "parametres", label: "Paramètres", icon: "settings", group: "Compte" },
   ],
   secretaire: [
-    { path: "home", label: "Tableau de bord", icon: "dashboard" },
-    { path: "prospects", label: "Prospects", icon: "prospects" },
-    { path: "contracts", label: "Devis", icon: "contracts" },
-    { path: "clients", label: "Clients", icon: "clients" },
-    { path: "stock", label: "Stock", icon: "stock" },
+    { path: "home", label: "Tableau de bord", icon: "dashboard", group: "Pilotage" },
+    { path: "prospects", label: "Prospects", icon: "prospects", group: "Commercial" },
+    { path: "contracts", label: "Devis", icon: "contracts", group: "Commercial" },
+    { path: "clients", label: "Clients", icon: "clients", group: "Commercial" },
+    { path: "interventions", label: "Interventions", icon: "interventions", group: "Opérations" },
+    { path: "stock", label: "Stock", icon: "stock", group: "Opérations" },
+    { path: "parametres", label: "Paramètres", icon: "settings", group: "Compte" },
   ],
   commercial: [
-    { path: "home", label: "Tableau de bord", icon: "dashboard" },
-    { path: "prospects", label: "Prospects", icon: "prospects" },
-    { path: "contracts", label: "Devis", icon: "contracts" },
-    { path: "clients", label: "Clients", icon: "clients" },
-    { path: "stock", label: "Stock", icon: "stock" },
+    { path: "home", label: "Tableau de bord", icon: "dashboard", group: "Pilotage" },
+    { path: "prospects", label: "Prospects", icon: "prospects", group: "Commercial" },
+    { path: "contracts", label: "Devis", icon: "contracts", group: "Commercial" },
+    { path: "clients", label: "Clients", icon: "clients", group: "Commercial" },
+    { path: "stock", label: "Stock", icon: "stock", group: "Opérations" },
+    { path: "parametres", label: "Paramètres", icon: "settings", group: "Compte" },
   ],
-  technicien: [{ path: "interventions", label: "Interventions", icon: "interventions" }],
+  technicien: [
+    { path: "interventions", label: "Interventions", icon: "interventions", group: "Opérations" },
+    { path: "parametres", label: "Paramètres", icon: "settings", group: "Compte" },
+  ],
 };
 
 export function getAppSection(pathname: string): AppSection {

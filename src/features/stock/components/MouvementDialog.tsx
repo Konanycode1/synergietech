@@ -25,8 +25,11 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { type Article, TypeMouvementStock } from "@/features/interface/stock.type";
+import { useInterventions } from "@/features/interventions/api/use-interventions";
+import { TYPE_LABEL } from "@/features/interventions/labels";
 import { useStockActions } from "@/features/stock/api/use-stock";
 import { getApiErrorMessage } from "@/lib/api/client";
+import { formatDate } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 
 export const MOUVEMENT_LABEL: Record<TypeMouvementStock, string> = {
@@ -55,6 +58,7 @@ const mouvementSchema = z
     type: z.nativeEnum(TypeMouvementStock),
     quantite: z.string().trim().regex(/^\d+$/, "Quantité invalide"),
     motif: z.string().trim().max(255, "Le motif est trop long"),
+    interventionId: z.string(),
   })
   .superRefine((values, ctx) => {
     const quantite = Number(values.quantite);
@@ -68,6 +72,9 @@ const mouvementSchema = z
 
 type MouvementFormValues = z.infer<typeof mouvementSchema>;
 
+const SANS_INTERVENTION = "none";
+const JOURS_TERMINEES = 30;
+
 export function MouvementDialog({
   articles,
   defaultArticleId,
@@ -77,6 +84,7 @@ export function MouvementDialog({
   defaultMotif = "",
   title = "Mouvement de stock",
   description = "Entrée, sortie ou ajustement d'inventaire",
+  onSaved,
   onClose,
 }: {
   articles: Article[];
@@ -87,6 +95,8 @@ export function MouvementDialog({
   defaultMotif?: string;
   title?: string;
   description?: string;
+  /** Appelé après l'enregistrement, avec l'article concerné et la quantité saisie. */
+  onSaved?: (saisie: { article: Article; quantite: number }) => void;
   onClose: () => void;
 }) {
   const { addMouvement } = useStockActions();
@@ -97,6 +107,21 @@ export function MouvementDialog({
         .sort((a, b) => a.designation.localeCompare(b.designation, "fr")),
     [articles],
   );
+
+  // Une sortie peut être rattachée à une intervention : c'est ce qui alimente le coût matériel
+  // dans la compta des interventions. Inutile si l'intervention est déjà imposée par l'appelant.
+  const { interventions } = useInterventions();
+  const interventionsOuvertes = useMemo(() => {
+    const limite = Date.now() - JOURS_TERMINEES * 24 * 60 * 60 * 1000;
+    return interventions
+      .filter(
+        (i) =>
+          i.statut === "PLANIFIEE" ||
+          i.statut === "EN_COURS" ||
+          (i.statut === "TERMINEE" && new Date(i.dateHeure).getTime() >= limite),
+      )
+      .sort((a, b) => +new Date(b.dateHeure) - +new Date(a.dateHeure));
+  }, [interventions]);
 
   const {
     control,
@@ -110,6 +135,7 @@ export function MouvementDialog({
       type: defaultType,
       quantite: defaultType === TypeMouvementStock.AJUSTEMENT ? "" : "1",
       motif: defaultMotif,
+      interventionId: "",
     },
   });
 
@@ -139,9 +165,14 @@ export function MouvementDialog({
         type: values.type,
         quantite: qty,
         motif: values.motif || undefined,
-        interventionId,
+        interventionId:
+          interventionId ??
+          (values.type === TypeMouvementStock.SORTIE && values.interventionId
+            ? values.interventionId
+            : undefined),
       });
       toast.success("Mouvement enregistré");
+      if (article) onSaved?.({ article, quantite: qty });
       if (alerte) toast.warning(`${article?.designation ?? "Article"} est sous le seuil d'alerte`);
       onClose();
     } catch (error) {
@@ -247,6 +278,39 @@ export function MouvementDialog({
             </p>
           )}
         </div>
+
+        {type === TypeMouvementStock.SORTIE && !interventionId && (
+          <div>
+            <Label>Pour l'intervention (optionnel)</Label>
+            <Controller
+              name="interventionId"
+              control={control}
+              render={({ field }) => (
+                <Select
+                  value={field.value || SANS_INTERVENTION}
+                  onValueChange={(value) =>
+                    field.onChange(value === SANS_INTERVENTION ? "" : value)
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={SANS_INTERVENTION}>Aucune intervention</SelectItem>
+                    {interventionsOuvertes.map((i) => (
+                      <SelectItem key={i.id} value={i.id}>
+                        {i.clientNom || "Client"} · {TYPE_LABEL[i.type]} · {formatDate(i.dateHeure)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              Le coût du matériel sera compté dans la compta de cette intervention.
+            </p>
+          </div>
+        )}
 
         <div>
           <Label>Motif{type !== TypeMouvementStock.AJUSTEMENT && " (optionnel)"}</Label>

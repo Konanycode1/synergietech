@@ -8,6 +8,8 @@ import {
   LogOut,
   Menu,
   Package,
+  Settings,
+  ShieldCheck,
   CircleUserRound,
   UserCog,
   Users,
@@ -20,6 +22,7 @@ import logoSts from "@/assets/logo.png";
 import { Button } from "@/components/ui/button";
 import { getAppSection, NAVIGATION_BY_SECTION, type NavigationIcon } from "@/config/navigation";
 import useAuth from "@/hooks/authUser";
+import { useNavBadges } from "@/hooks/use-nav-badges";
 
 const NAVIGATION_ICONS: Record<NavigationIcon, typeof LayoutDashboard> = {
   dashboard: LayoutDashboard,
@@ -30,6 +33,8 @@ const NAVIGATION_ICONS: Record<NavigationIcon, typeof LayoutDashboard> = {
   team: UserCog,
   stock: Package,
   applicants: ClipboardList,
+  users: ShieldCheck,
+  settings: Settings,
 };
 
 export function AppLayout() {
@@ -55,12 +60,20 @@ export function AppLayout() {
       COMMERCIAL: "Commercial",
       TECHNICIEN: "Technicien",
       COMPTABLE: "Comptable",
+      USER: "Utilisateur",
     }[role] || role;
   const navItems = NAVIGATION_BY_SECTION[section].map((item) => ({
     ...item,
     to: `${basePath}/${item.path}`,
     icon: NAVIGATION_ICONS[item.icon],
   }));
+  const badges = useNavBadges(NAVIGATION_BY_SECTION[section].map((item) => item.path));
+  const navGroups = navItems.reduce<{ group: string; items: typeof navItems }[]>((groups, item) => {
+    const last = groups[groups.length - 1];
+    if (last && last.group === item.group) last.items.push(item);
+    else groups.push({ group: item.group, items: [item] });
+    return groups;
+  }, []);
 
   const handleLogout = () => {
     logout();
@@ -89,25 +102,47 @@ export function AppLayout() {
           <X className="h-5 w-5" />
         </button>
       </div>
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        {navItems.map((n) => {
-          const active = pathname === n.to || pathname.startsWith(`${n.to}/`);
-          return (
-            <Link
-              key={n.to}
-              to={n.to}
-              onClick={() => setMobileOpen(false)}
-              className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors ${
-                active
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                  : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
-              }`}
-            >
-              <n.icon className="h-4 w-4" />
-              {n.label}
-            </Link>
-          );
-        })}
+      <nav className="flex-1 px-3 py-4 overflow-y-auto">
+        {navGroups.map(({ group, items }) => (
+          <div key={group} className="mb-4 last:mb-0">
+            <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/45">
+              {group}
+            </div>
+            <div className="space-y-1">
+              {items.map((n) => {
+                const active = pathname === n.to || pathname.startsWith(`${n.to}/`);
+                const badge = badges[n.path];
+                return (
+                  <Link
+                    key={n.to}
+                    to={n.to}
+                    onClick={() => setMobileOpen(false)}
+                    className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors ${
+                      active
+                        ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                        : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+                    }`}
+                  >
+                    <n.icon className="h-4 w-4" />
+                    <span className="flex-1">{n.label}</span>
+                    {badge && (badge.alert || badge.count > 0) && (
+                      <span
+                        className={`min-w-5 rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold leading-none ${
+                          badge.alert
+                            ? "bg-destructive text-destructive-foreground"
+                            : "bg-sidebar-foreground/10 text-sidebar-foreground/70"
+                        }`}
+                        aria-label={`${badge.count} ${badge.alert ? "à traiter" : "au total"}`}
+                      >
+                        {badge.count > 99 ? "99+" : badge.count}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </nav>
       <div className="px-3 py-4 border-t border-sidebar-border">
         <div className="mb-3 flex items-center gap-2.5 rounded-md bg-sidebar-accent/50 px-3 py-2.5">
@@ -140,7 +175,7 @@ export function AppLayout() {
   return (
     <div className="flex min-h-screen bg-background">
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex w-64 flex-col bg-sidebar text-sidebar-foreground border-r border-sidebar-border">
+      <aside className="hidden lg:flex sticky top-0 h-screen w-64 shrink-0 flex-col bg-sidebar text-sidebar-foreground border-r border-sidebar-border">
         {NavContent}
       </aside>
 
@@ -208,7 +243,14 @@ export function AppLayout() {
                   active ? "text-primary" : "text-muted-foreground"
                 }`}
               >
-                <n.icon className="h-5 w-5" />
+                <span className="relative">
+                  <n.icon className="h-5 w-5" />
+                  {badges[n.path]?.alert && (
+                    <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-destructive px-1 text-center text-[9px] font-bold leading-4 text-destructive-foreground">
+                      {badges[n.path]!.count}
+                    </span>
+                  )}
+                </span>
                 {n.label}
               </Link>
             );

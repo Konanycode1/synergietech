@@ -40,6 +40,8 @@ function toUiIntervention(intervention: ApiInterventionWithRelations): Intervent
     id: intervention.id,
     contratId: intervention.contratId ?? undefined,
     clientNom: intervention.client?.name ?? "",
+    clientEntreprise: intervention.client?.companyName ?? undefined,
+    createdAt: intervention.createdAt,
     type: typeInt[intervention.type] ?? "INSTALLATION",
     technicien: intervention.technicien?.name ?? "Non assigné",
     technicienId: intervention.technicienId ?? undefined,

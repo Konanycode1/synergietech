@@ -8,6 +8,8 @@ export interface User {
   name: string | null;
   phone: string | null;
   isActive: boolean;
+  /** Renseigné par l'API après sa mise à jour ; absent tant qu'elle ne le renvoie pas. */
+  lastLoginAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

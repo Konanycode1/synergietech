@@ -1,7 +1,19 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
-import { Plus } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { useLocation } from "react-router-dom";
+import { getAppSection } from "@/config/navigation";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { FieldError } from "@/components/PhoneField";
 import { getApiErrorMessage } from "@/lib/api/client";
 import { Label } from "@/components/ui/label";
@@ -24,11 +36,15 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useClients, useClientActions } from "@/features/clients/api/use-client";
+import type { Client } from "@/features/interface/client.type";
 import { DialogTrigger } from "@radix-ui/react-dialog";
-import { Dialog, DialogContent,
+import {
+  Dialog,
+  DialogContent,
   DialogFooter,
   DialogHeader,
-  DialogTitle, } from "@/components/ui/dialog";
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 const formatDate = (value?: string | null) => {
   if (!value) return "-";
@@ -45,7 +61,12 @@ const formatDate = (value?: string | null) => {
 
 const clientFormSchema = z.object({
   name: z.string().trim().min(1, "Le nom est obligatoire").max(120),
-  companyName: z.string().trim().max(120).optional(),
+  companyName: z
+    .string()
+    .trim()
+    .max(120)
+    .refine((value) => value === "" || value.length >= 2, "Au moins 2 caractères")
+    .optional(),
   phone: z.string().trim().min(1, "Le téléphone est obligatoire"),
   email: z.string().trim().email("E-mail invalide").optional().or(z.literal("")),
   address: z.string().trim().min(1, "L'adresse est obligatoire"),
@@ -53,8 +74,10 @@ const clientFormSchema = z.object({
 
 type ClientFormValues = z.infer<typeof clientFormSchema>;
 
-function NewClientDialog({ onClose }: { onClose: () => void }) {
-  const { addClient } = useClientActions();
+/** Création (sans `client`) ou modification d'un client existant. */
+function ClientDialog({ client, onClose }: { client?: Client; onClose: () => void }) {
+  const { addClient, updateClient } = useClientActions();
+  const isEdit = !!client;
   const {
     control,
     clearErrors,
@@ -63,23 +86,43 @@ function NewClientDialog({ onClose }: { onClose: () => void }) {
     formState: { errors, isSubmitting },
   } = useForm<ClientFormValues>({
     resolver: zodResolver(clientFormSchema),
-    defaultValues: { name: "", companyName: "", phone: "", email: "", address: "" },
+    defaultValues: {
+      name: client?.name ?? "",
+      companyName: client?.companyName ?? "",
+      phone: client?.phone ?? "",
+      email: client?.email ?? "",
+      address: client?.address ?? "",
+    },
   });
 
   const submit = async (values: ClientFormValues) => {
     clearErrors("root.server");
     try {
-      await addClient({
-        name: values.name,
-        companyName: values.companyName || undefined,
-        phone: values.phone,
-        email: values.email || undefined,
-        address: values.address,
-      });
-      toast.success("Client ajouté");
+      if (client) {
+        await updateClient(client.id, {
+          name: values.name,
+          companyName: values.companyName || null,
+          phone: values.phone,
+          email: values.email || null,
+          address: values.address,
+        });
+        toast.success("Client modifié");
+      } else {
+        await addClient({
+          name: values.name,
+          companyName: values.companyName || undefined,
+          phone: values.phone,
+          email: values.email || undefined,
+          address: values.address,
+        });
+        toast.success("Client ajouté");
+      }
       onClose();
     } catch (error) {
-      const message = getApiErrorMessage(error, "L'ajout du client a échoué.");
+      const message = getApiErrorMessage(
+        error,
+        isEdit ? "La modification du client a échoué." : "L'ajout du client a échoué.",
+      );
       setError("root.server", { type: "server", message });
       toast.error(message);
     }
@@ -88,48 +131,67 @@ function NewClientDialog({ onClose }: { onClose: () => void }) {
   return (
     <DialogContent>
       <DialogHeader>
-        <DialogTitle>Nouveau client</DialogTitle>
+        <DialogTitle>{isEdit ? "Modifier le client" : "Nouveau client"}</DialogTitle>
       </DialogHeader>
       <form onSubmit={handleSubmit(submit)} className="grid gap-3">
         <div>
           <Label>Nom *</Label>
-          <Controller name="name" control={control} render={({ field }) => (
-            <Input {...field} aria-invalid={!!errors.name} />
-          )} />
+          <Controller
+            name="name"
+            control={control}
+            render={({ field }) => <Input {...field} aria-invalid={!!errors.name} />}
+          />
           <FieldError message={errors.name?.message} />
         </div>
         <div>
           <Label>Entreprise</Label>
-          <Controller name="companyName" control={control} render={({ field }) => (
-            <Input {...field} />
-          )} />
+          <Controller
+            name="companyName"
+            control={control}
+            render={({ field }) => <Input {...field} aria-invalid={!!errors.companyName} />}
+          />
+          <FieldError message={errors.companyName?.message} />
         </div>
         <div>
           <Label>Téléphone *</Label>
-          <Controller name="phone" control={control} render={({ field }) => (
-            <Input {...field} aria-invalid={!!errors.phone} />
-          )} />
+          <Controller
+            name="phone"
+            control={control}
+            render={({ field }) => <Input {...field} aria-invalid={!!errors.phone} />}
+          />
           <FieldError message={errors.phone?.message} />
         </div>
         <div>
           <Label>Email</Label>
-          <Controller name="email" control={control} render={({ field }) => (
-            <Input {...field} type="email" aria-invalid={!!errors.email} />
-          )} />
+          <Controller
+            name="email"
+            control={control}
+            render={({ field }) => <Input {...field} type="email" aria-invalid={!!errors.email} />}
+          />
           <FieldError message={errors.email?.message} />
         </div>
         <div>
           <Label>Adresse *</Label>
-          <Controller name="address" control={control} render={({ field }) => (
-            <Input {...field} aria-invalid={!!errors.address} />
-          )} />
+          <Controller
+            name="address"
+            control={control}
+            render={({ field }) => <Input {...field} aria-invalid={!!errors.address} />}
+          />
           <FieldError message={errors.address?.message} />
         </div>
         <FieldError message={errors.root?.server?.message} />
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={onClose}>Annuler</Button>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Annuler
+          </Button>
           <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? "Ajout..." : "Ajouter"}
+            {isSubmitting
+              ? isEdit
+                ? "Enregistrement..."
+                : "Ajout..."
+              : isEdit
+                ? "Enregistrer"
+                : "Ajouter"}
           </Button>
         </DialogFooter>
       </form>
@@ -140,8 +202,30 @@ function NewClientDialog({ onClose }: { onClose: () => void }) {
 export function ClientsPage() {
   const { clients, error, mutate, isLoading } = useClients();
   const [search, setSearch] = useState("");
-const [openNew, setOpenNew] = useState(false)  
-const filteredClients = useMemo(() => {
+  const [openNew, setOpenNew] = useState(false);
+  const [editing, setEditing] = useState<Client | null>(null);
+  const [deleting, setDeleting] = useState<Client | null>(null);
+  const [suppressionEnCours, setSuppressionEnCours] = useState(false);
+  const { removeClient } = useClientActions();
+  // L'API réserve la suppression à l'admin (et au super admin).
+  const peutSupprimer = getAppSection(useLocation().pathname) === "admin";
+
+  const supprimer = async () => {
+    if (!deleting) return;
+    setSuppressionEnCours(true);
+    try {
+      await removeClient(deleting.id);
+      toast.success(`${deleting.name} a été supprimé`);
+      setDeleting(null);
+    } catch (err) {
+      // 409 : le client a des devis ou des interventions, l'API explique lesquels.
+      toast.error(getApiErrorMessage(err, "La suppression du client a échoué."));
+    } finally {
+      setSuppressionEnCours(false);
+    }
+  };
+
+  const filteredClients = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("fr");
     if (!query) return clients;
 
@@ -155,17 +239,19 @@ const filteredClients = useMemo(() => {
   return (
     <div className="p-6 lg:p-8">
       <PageHeader
-      title="Clients"
-      subtitle="Consultez et recherchez les clients de Synergie Tech Solutions"
-      actions={
-      <Dialog open={openNew} onOpenChange={setOpenNew}>
-        <DialogTrigger asChild>
-          <Button><Plus className="h-4 w-4 mr-1.5" /> Nouveau client</Button>
-        </DialogTrigger>
-        <NewClientDialog onClose={() => setOpenNew(false)} />
-      </Dialog>
-    }
-    />
+        title="Clients"
+        subtitle="Consultez et recherchez les clients de Synergie Tech Solutions"
+        actions={
+          <Dialog open={openNew} onOpenChange={setOpenNew}>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="h-4 w-4 mr-1.5" /> Nouveau client
+              </Button>
+            </DialogTrigger>
+            {openNew && <ClientDialog onClose={() => setOpenNew(false)} />}
+          </Dialog>
+        }
+      />
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:max-w-md">
@@ -204,13 +290,16 @@ const filteredClients = useMemo(() => {
               <TableHead>Adresse</TableHead>
               <TableHead>Origine</TableHead>
               <TableHead>Créé le</TableHead>
+              <TableHead className={peutSupprimer ? "w-24" : "w-12"}>
+                <span className="sr-only">Actions</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {isLoading &&
               Array.from({ length: 5 }).map((_, index) => (
                 <TableRow key={index}>
-                  {Array.from({ length: 5 }).map((__, cellIndex) => (
+                  {Array.from({ length: 6 }).map((__, cellIndex) => (
                     <TableCell key={cellIndex}>
                       <Skeleton className="h-5 w-full max-w-40" />
                     </TableCell>
@@ -260,6 +349,29 @@ const filteredClients = useMemo(() => {
                   <TableCell className="text-xs text-muted-foreground">
                     {formatDate(client.createdAt)}
                   </TableCell>
+                  <TableCell className="whitespace-nowrap text-right">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setEditing(client)}
+                      aria-label={`Modifier ${client.name}`}
+                      title="Modifier"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                    {peutSupprimer && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => setDeleting(client)}
+                        aria-label={`Supprimer ${client.name}`}
+                        title="Supprimer"
+                        className="text-muted-foreground hover:text-destructive"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </TableCell>
                 </TableRow>
               ))}
           </TableBody>
@@ -281,6 +393,40 @@ const filteredClients = useMemo(() => {
           </div>
         )}
       </Card>
+
+      <Dialog open={!!editing} onOpenChange={(open) => !open && setEditing(null)}>
+        {editing && (
+          <ClientDialog key={editing.id} client={editing} onClose={() => setEditing(null)} />
+        )}
+      </Dialog>
+
+      <AlertDialog
+        open={!!deleting}
+        onOpenChange={(open) => !open && !suppressionEnCours && setDeleting(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Supprimer {deleting?.name} ?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Cette action est définitive. Un client qui a des devis ou des interventions ne peut
+              pas être supprimé.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={suppressionEnCours}>Annuler</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={suppressionEnCours}
+              onClick={(event) => {
+                event.preventDefault();
+                void supprimer();
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {suppressionEnCours ? "Suppression..." : "Supprimer"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

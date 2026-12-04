@@ -6,6 +6,7 @@ import { EquipePage } from "@/routes/equipe";
 import { InterventionsPage } from "@/routes/interventions";
 import { StockPage } from "@/routes/stock";
 import { ProspectsPage } from "@/routes/prospects";
+import { ParametresPage } from "@/routes/parametres";
 import { Navigate, Route, Routes } from "react-router-dom";
 
 const SecretaireRoutes = () => {
@@ -21,6 +22,7 @@ const SecretaireRoutes = () => {
         <Route path="interventions" element={<InterventionsPage />} />
         <Route path="stock" element={<StockPage />} />
         <Route path="prospects" element={<ProspectsPage />} />
+        <Route path="parametres" element={<ParametresPage />} />
       </Route>
     </Routes>
   );

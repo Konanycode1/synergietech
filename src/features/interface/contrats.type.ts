@@ -1,9 +1,5 @@
 import type { Client } from "./client.type";
-import {
-  MotifResiliation,
-  StatutContrat,
-  TypeContrat,
-} from "./enum";
+import { MotifResiliation, StatutContrat, TypeContrat } from "./enum";
 
 export interface LigneContrat {
   id: string;
@@ -31,6 +27,14 @@ export interface Contrat {
   dureeMois: number | null;
   dateEcheance: string | null;
 
+  /** Numéro de proforma attribué par l'API à la création (01STS2026…), non modifiable. */
+  numero?: string | null;
+
+  /** Options du proforma, enregistrées en base. */
+  service?: string | null;
+  conditionsPaiement?: string | null;
+  notes?: string | null;
+
   createdAt: string;
   updatedAt: string;
 
@@ -47,13 +51,41 @@ export interface CreateContratDto {
 
   statut?: StatutContrat;
 
-
   dateSignature?: string;
   dateEcheance?: string;
   dureeMois?: number;
 
+  service?: string;
+  conditionsPaiement?: string;
+  notes?: string;
+
   lignes?: CreateLigneContratDto[];
 }
+
+export type PeriodiciteEntretien = "MENSUELLE" | "TRIMESTRIELLE" | "SEMESTRIELLE" | "ANNUELLE";
+
+/** Contrat d'entretien généré à partir d'un devis. */
+export interface ContratEntretien {
+  id: string;
+  contratId: string;
+  titre: string;
+  service: string;
+  siteDescription: string | null;
+  frequence: string;
+  periodicite: PeriodiciteEntretien;
+  montantPeriode: number;
+  dureeMois: number;
+  dateDebut: string;
+  reconductionTacite: boolean;
+  fraisHorsContrat: number;
+  createdAt: string;
+  createdById: string | null;
+}
+
+export type CreateContratEntretienDto = Omit<
+  ContratEntretien,
+  "id" | "contratId" | "createdAt" | "createdById" | "siteDescription"
+> & { siteDescription?: string };
 
 export interface UpdateContratDto {
   type?: TypeContrat;

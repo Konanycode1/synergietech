@@ -1,4 +1,4 @@
-import { Eye, EyeOff, LoaderCircle, LockKeyhole, Mail } from "lucide-react";
+import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import logoSts from "@/assets/logo.png";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
@@ -33,8 +32,6 @@ export function ConnexionPage() {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
-
-    console.log("body data : ",event)
 
     if (!email.trim() || !password) {
       setError("Renseignez votre adresse e-mail et votre mot de passe.");
@@ -82,315 +79,74 @@ export function ConnexionPage() {
     }
   };
 
-return (
-  <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-red-950 px-4 py-10">
-
-    {/* Background */}
-    <div className="absolute inset-0 bg-gradient-to-br from-red-950 via-slate-900 to-black" />
-
-    <div className="absolute -left-40 -top-40 h-96 w-96 rounded-full bg-red-600/30 blur-3xl" />
-    <div className="absolute -bottom-40 -right-40 h-96 w-96 rounded-full bg-red-600/20 blur-3xl" />
-
-
-    <div className="relative grid w-full max-w-6xl overflow-hidden rounded-3xl border border-white/10 bg-white/5 shadow-2xl backdrop-blur-xl md:grid-cols-2">
-
-
-      {/* Partie Branding */}
-      <section className="hidden flex-col justify-between bg-gradient-to-br from-gray-700 via-red-800 to-red-950 p-12 text-white md:flex">
-
-        <div>
-          <div className="flex items-center gap-4">
-
-            <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl bg-white shadow-lg">
-              <img
-                src={logoSts}
-                alt="STS SARL"
-                className="h-full w-full object-contain"
-              />
-            </div>
-
-            <div>
-              <h1 className="text-2xl font-bold">
-                STS SARL
-              </h1>
-
-              <p className="text-sm text-red-100">
-                Synergie Tech Solutions
-              </p>
-            </div>
-
-          </div>
-
-
-          <h2 className="mt-16 text-4xl font-bold leading-tight">
-            Une gestion
-            <br />
-            intelligente et sécurisée
-          </h2>
-
-
-          <p className="mt-6 max-w-md text-red-100">
-            Centralisez vos clients, contrats, interventions
-            et équipes techniques depuis une seule plateforme.
-          </p>
-
-
-          <div className="mt-10 flex items-center gap-3 rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur">
-
-            <div className="rounded-full bg-white/20 p-3">
-              🔒
-            </div>
-
-            <div>
-              <p className="font-medium">
-                Plateforme sécurisée
-              </p>
-
-              <p className="text-sm text-red-100">
-                Accès réservé au personnel autorisé
-              </p>
-            </div>
-
-          </div>
-
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-primary px-4 py-10">
+      <div className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-xl">
+        <div className="mb-8 flex flex-col items-center text-center">
+          <img src={logoSts} alt="STS SARL" className="h-16 w-16 object-contain" />
+          <h1 className="mt-4 text-xl font-semibold text-slate-900">Connexion</h1>
+          <p className="mt-1 text-sm text-slate-500">Espace de gestion STS SARL</p>
         </div>
 
+        <form className="space-y-5" onSubmit={handleSubmit}>
+          {error && (
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
 
-        <p className="text-sm text-red-200">
-          © {new Date().getFullYear()} STS SARL. Tous droits réservés.
-        </p>
+          <div className="space-y-2">
+            <Label htmlFor="email">Adresse e-mail</Label>
+            <Input
+              id="email"
+              type="email"
+              autoComplete="email"
+              placeholder="vous@sts.ci"
+              className="h-11"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              disabled={isSubmitting}
+            />
+          </div>
 
-      </section>
-
-
-
-      {/* Formulaire */}
-      <section className="flex items-center justify-center bg-white p-8 md:p-12">
-
-
-        <Card className="w-full max-w-md border-0 shadow-none">
-
-
-          <CardHeader className="space-y-4 text-center">
-
-
-            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-red-50 shadow-inner md:hidden">
-
-              <img
-                src={logoSts}
-                alt="STS"
-                className="h-16 w-16 object-contain"
-              />
-
-            </div>
-
-
-            <CardTitle className="text-3xl font-bold tracking-tight text-slate-900">
-              Bienvenue 👋
-            </CardTitle>
-
-
-            <CardDescription className="text-base">
-              Connectez-vous à votre espace de gestion STS SARL.
-            </CardDescription>
-
-
-          </CardHeader>
-
-
-
-          <CardContent>
-
-
-            <form
-              className="space-y-6"
-              onSubmit={handleSubmit}
-            >
-
-
-              {error && (
-                <Alert
-                  variant="destructive"
-                  className="rounded-xl"
-                >
-                  <AlertDescription>
-                    {error}
-                  </AlertDescription>
-                </Alert>
-              )}
-
-
-
-              <div className="space-y-2">
-
-                <Label htmlFor="email">
-                  Adresse e-mail
-                </Label>
-
-
-                <div className="relative">
-
-                  <Mail
-                    className="
-                      absolute left-3 top-1/2 
-                      h-5 w-5 
-                      -translate-y-1/2
-                      text-slate-400
-                    "
-                  />
-
-
-                  <Input
-                    id="email"
-                    type="email"
-                    placeholder="vous@sts.ci"
-                    className="
-                      h-12 rounded-xl
-                      pl-11
-                      border-slate-200
-                      focus:ring-2
-                      focus:ring-red-500
-                    "
-                    value={email}
-                    onChange={(e)=>setEmail(e.target.value)}
-                    disabled={isSubmitting}
-                  />
-
-                </div>
-
-              </div>
-
-
-
-
-
-              <div className="space-y-2">
-
-                <Label htmlFor="password">
-                  Mot de passe
-                </Label>
-
-
-                <div className="relative">
-
-
-                  <LockKeyhole
-                    className="
-                    absolute left-3 top-1/2
-                    h-5 w-5
-                    -translate-y-1/2
-                    text-slate-400
-                    "
-                  />
-
-
-
-                  <Input
-                    id="password"
-                    type={showPassword ? "text":"password"}
-                    placeholder="Votre mot de passe"
-                    className="
-                      h-12 rounded-xl
-                      px-11
-                      border-slate-200
-                      focus:ring-2
-                      focus:ring-red-500
-                    "
-                    value={password}
-                    onChange={(e)=>setPassword(e.target.value)}
-                    disabled={isSubmitting}
-                  />
-
-
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setShowPassword(!showPassword)
-                    }
-                    className="
-                      absolute right-3 top-1/2
-                      -translate-y-1/2
-                      text-slate-400
-                      hover:text-slate-700
-                    "
-                  >
-
-                    {
-                      showPassword
-                      ?
-                      <EyeOff size={20}/>
-                      :
-                      <Eye size={20}/>
-                    }
-
-                  </button>
-
-
-                </div>
-
-
-              </div>
-
-
-
-
-              <Button
-                type="submit"
+          <div className="space-y-2">
+            <Label htmlFor="password">Mot de passe</Label>
+            <div className="relative">
+              <Input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                placeholder="Votre mot de passe"
+                className="h-11 pr-11"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
                 disabled={isSubmitting}
-                className="
-                  h-12
-                  w-full
-                  rounded-xl
-                  bg-red-700
-                  text-base
-                  font-semibold
-                  shadow-lg
-                  shadow-red-700/30
-                  transition
-                  hover:bg-red-800
-                "
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"}
               >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+          </div>
 
-                {
-                  isSubmitting &&
-                  <LoaderCircle
-                    className="mr-2 animate-spin"
-                  />
-                }
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            className="h-11 w-full text-base font-semibold"
+          >
+            {isSubmitting && <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />}
+            {isSubmitting ? "Connexion..." : "Se connecter"}
+          </Button>
+        </form>
 
-
-                {
-                  isSubmitting
-                  ?
-                  "Connexion..."
-                  :
-                  "Se connecter"
-                }
-
-              </Button>
-
-
-
-            </form>
-
-
-            <p className="mt-8 text-center text-xs text-slate-400">
-              🔐 Accès réservé aux membres autorisés de STS SARL.
-            </p>
-
-
-          </CardContent>
-
-        </Card>
-
-
-      </section>
-
-
-    </div>
-
-
-  </main>
-);
+        <p className="mt-6 text-center text-xs text-slate-400">
+          © {new Date().getFullYear()} STS SARL · Accès réservé au personnel
+        </p>
+      </div>
+    </main>
+  );
 }

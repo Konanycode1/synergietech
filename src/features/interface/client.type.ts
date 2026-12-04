@@ -19,4 +19,8 @@ export interface CreateClientDto {
   prospectId?: string;
 }
 
-export type UpdateClientDto = Partial<CreateClientDto>;
+/** null efface un champ facultatif (entreprise, e-mail). */
+export type UpdateClientDto = Partial<Omit<CreateClientDto, "companyName" | "email">> & {
+  companyName?: string | null;
+  email?: string | null;
+};

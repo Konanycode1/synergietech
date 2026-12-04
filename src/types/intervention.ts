@@ -7,6 +7,9 @@ export interface Intervention {
   id: string;
   contratId?: string;
   clientNom: string;
+  clientEntreprise?: string;
+  /** Date d'enregistrement dans l'application. */
+  createdAt?: string;
   type: InterventionType;
   technicien: string;
   technicienId?: string;
