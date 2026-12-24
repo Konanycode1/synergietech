@@ -3,6 +3,7 @@ export type NavigationIcon =
   | "prospects"
   | "contracts"
   | "invoices"
+  | "catalogue"
   | "clients"
   | "interventions"
   | "stock"
@@ -28,6 +29,7 @@ export const NAVIGATION_BY_SECTION: Record<AppSection, readonly NavigationItem[]
     { path: "prospects", label: "Prospects", icon: "prospects", group: "Commercial" },
     { path: "contracts", label: "Devis", icon: "contracts", group: "Commercial" },
     { path: "factures", label: "Factures", icon: "invoices", group: "Commercial" },
+    { path: "catalogue", label: "Catalogue", icon: "catalogue", group: "Commercial" },
     { path: "clients", label: "Clients", icon: "clients", group: "Commercial" },
     { path: "interventions", label: "Interventions", icon: "interventions", group: "Opérations" },
     { path: "stock", label: "Stock", icon: "stock", group: "Opérations" },
@@ -41,6 +43,7 @@ export const NAVIGATION_BY_SECTION: Record<AppSection, readonly NavigationItem[]
     { path: "prospects", label: "Prospects", icon: "prospects", group: "Commercial" },
     { path: "contracts", label: "Devis", icon: "contracts", group: "Commercial" },
     { path: "factures", label: "Factures", icon: "invoices", group: "Commercial" },
+    { path: "catalogue", label: "Catalogue", icon: "catalogue", group: "Commercial" },
     { path: "clients", label: "Clients", icon: "clients", group: "Commercial" },
     { path: "interventions", label: "Interventions", icon: "interventions", group: "Opérations" },
     { path: "stock", label: "Stock", icon: "stock", group: "Opérations" },
@@ -51,6 +54,7 @@ export const NAVIGATION_BY_SECTION: Record<AppSection, readonly NavigationItem[]
     { path: "prospects", label: "Prospects", icon: "prospects", group: "Commercial" },
     { path: "contracts", label: "Devis", icon: "contracts", group: "Commercial" },
     { path: "factures", label: "Factures", icon: "invoices", group: "Commercial" },
+    { path: "catalogue", label: "Catalogue", icon: "catalogue", group: "Commercial" },
     { path: "clients", label: "Clients", icon: "clients", group: "Commercial" },
     { path: "stock", label: "Stock", icon: "stock", group: "Opérations" },
     { path: "parametres", label: "Paramètres", icon: "settings", group: "Compte" },

@@ -18,7 +18,12 @@ import {
   useContrats,
 } from "@/features/contrats/api/use-contrats";
 import { exportMaintenanceContractPDF } from "@/features/contrats/maintenance-contract-pdf";
-import type { Contrat, ContratEntretien, LigneContrat } from "@/features/interface/contrats.type";
+import type {
+  Contrat,
+  ContratEntretien,
+  CreateLigneContratDto,
+  LigneContrat,
+} from "@/features/interface/contrats.type";
 import { MaintenanceContractDialog } from "@/features/contrats/components/MaintenanceContractDialog";
 import {
   DEFAULT_PROFORMA_OPTIONS,
@@ -30,6 +35,7 @@ import {
   proformaOptionsFromContrat,
   type ProformaOptions,
 } from "@/features/contrats/proforma-pdf";
+import { CataloguePicker } from "@/features/catalogue/components/CataloguePicker";
 import { FactureButton } from "@/features/factures/components/FactureButton";
 import { FactureDevisDialog } from "@/features/factures/components/FactureDialog";
 import { FieldError } from "@/components/PhoneField";
@@ -448,6 +454,26 @@ function ContratDetail({
     }
   };
 
+  /** Ajoute les produits l'un après l'autre pour garder leur ordre. */
+  const ajouterProduits = async (produits: CreateLigneContratDto[]) => {
+    let ajoutes = 0;
+    try {
+      for (const p of produits) {
+        await addLigne(id, p.designation, p.quantite, p.prixUnitaire);
+        ajoutes += 1;
+      }
+      toast.success(`${ajoutes} produit(s) ajouté(s) au devis`);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "L'ajout des produits a échoué."), {
+        // Évite de rajouter en double les produits déjà passés.
+        description:
+          ajoutes > 0
+            ? `${ajoutes} produit(s) sur ${produits.length} déjà ajouté(s) au devis.`
+            : undefined,
+      });
+    }
+  };
+
   if (!contrat || !proforma) return null;
 
   const client = linkedClient ?? contrat.client;
@@ -616,6 +642,7 @@ function ContratDetail({
           </Button>
         </div>
         <div className="flex flex-wrap items-center gap-2 mt-2">
+          <CataloguePicker onAjouter={(produits) => void ajouterProduits(produits)} />
           <span className="text-xs text-muted-foreground">Lignes types :</span>
           {LIGNES_ANNEXES_PAR_DEFAUT.map((description) => (
             <Button
@@ -803,12 +830,30 @@ function NewContratDialog({ onClose }: { onClose: () => void }) {
     fields: lignes,
     insert: insertLigne,
     remove: removeLigne,
+    replace: replaceLignes,
   } = useFieldArray({ control, name: "lignes" });
   const lignesValues = watch("lignes");
   const total = lignesValues.reduce(
     (somme, ligne) => somme + (ligne.quantite || 0) * (ligne.prixUnitaire || 0),
     0,
   );
+
+  /** Produits du catalogue placés avant les consommables et la pose ; les lignes vides sont retirées. */
+  const ajouterProduits = (produits: CreateLigneContratDto[]) => {
+    const remplies = lignesValues.filter((ligne) => ligne.description.trim() !== "");
+    const indexAnnexe = remplies.findIndex((ligne) => estLigneAnnexe(ligne.description));
+    const position = indexAnnexe === -1 ? remplies.length : indexAnnexe;
+    replaceLignes([
+      ...remplies.slice(0, position),
+      ...produits.map(({ designation, quantite, prixUnitaire }) => ({
+        description: designation,
+        quantite,
+        prixUnitaire,
+      })),
+      ...remplies.slice(position),
+    ]);
+    clearErrors("lignes");
+  };
 
   const submit = async (values: ContratFormValues) => {
     clearErrors("root.server");
@@ -983,24 +1028,27 @@ function NewContratDialog({ onClose }: { onClose: () => void }) {
         <div className="mt-2">
           <div className="flex items-center justify-between mb-2">
             <Label>Lignes du devis</Label>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                // Nouvelle ligne juste au-dessus des consommables / de la pose
-                const indexAnnexe = lignesValues.findIndex((ligne) =>
-                  estLigneAnnexe(ligne.description ?? ""),
-                );
-                insertLigne(indexAnnexe === -1 ? lignesValues.length : indexAnnexe, {
-                  description: "",
-                  quantite: 1,
-                  prixUnitaire: 0,
-                });
-              }}
-            >
-              <Plus className="h-3.5 w-3.5 mr-1" /> Ajouter une ligne
-            </Button>
+            <div className="flex gap-2">
+              <CataloguePicker onAjouter={ajouterProduits} />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  // Nouvelle ligne juste au-dessus des consommables / de la pose
+                  const indexAnnexe = lignesValues.findIndex((ligne) =>
+                    estLigneAnnexe(ligne.description ?? ""),
+                  );
+                  insertLigne(indexAnnexe === -1 ? lignesValues.length : indexAnnexe, {
+                    description: "",
+                    quantite: 1,
+                    prixUnitaire: 0,
+                  });
+                }}
+              >
+                <Plus className="h-3.5 w-3.5 mr-1" /> Ajouter une ligne
+              </Button>
+            </div>
           </div>
           <div className="rounded-md border overflow-hidden">
             <div className="grid grid-cols-[1fr_80px_130px_130px_36px] gap-2 px-3 py-2 bg-muted/50 text-[11px] uppercase tracking-wide text-muted-foreground font-medium">

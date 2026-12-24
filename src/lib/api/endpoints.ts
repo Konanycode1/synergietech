@@ -14,6 +14,8 @@ export const apiEndpoints = {
   contratLignes: (id: string) => `${api}contrat/${id}/lignes`,
   contratLigne: (id: string, ligneId: string) => `${api}contrat/${id}/lignes/${ligneId}`,
   contratEntretiens: (id: string) => `${api}contrat/${id}/entretiens`,
+  catalogue: `${api}catalogue`,
+  produitCatalogue: (id: string) => `${api}catalogue/${id}`,
   factures: `${api}factures`,
   factureStatut: (id: string) => `${api}factures/${id}/statut`,
   factureDevis: (contratId: string) => `${api}contrat/${contratId}/facture`,

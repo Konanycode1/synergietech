@@ -3,6 +3,7 @@ import { Dashboard } from "@/routes";
 import { ClientsPage } from "@/routes/clients";
 import { ContratsPage } from "@/routes/contrats";
 import { FacturesPage } from "@/routes/factures";
+import { CataloguePage } from "@/routes/catalogue";
 import { EquipePage } from "@/routes/equipe";
 import { InterventionsPage } from "@/routes/interventions";
 import { StockPage } from "@/routes/stock";
@@ -20,6 +21,7 @@ const SecretaireRoutes = () => {
         <Route path="client" element={<Navigate to="/secretaire/clients" replace />} />
         <Route path="contracts" element={<ContratsPage />} />
         <Route path="factures" element={<FacturesPage />} />
+        <Route path="catalogue" element={<CataloguePage />} />
         <Route path="equipes" element={<EquipePage />} />
         <Route path="interventions" element={<InterventionsPage />} />
         <Route path="stock" element={<StockPage />} />

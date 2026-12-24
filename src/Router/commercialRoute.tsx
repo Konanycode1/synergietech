@@ -2,6 +2,7 @@ import { AppLayout } from "@/components/AppLayout";
 import { Dashboard } from "@/routes";
 import { ContratsPage } from "@/routes/contrats";
 import { FacturesPage } from "@/routes/factures";
+import { CataloguePage } from "@/routes/catalogue";
 import { ClientsPage } from "@/routes/clients";
 import { ProspectsPage } from "@/routes/prospects";
 import { StockPage } from "@/routes/stock";
@@ -16,6 +17,7 @@ const CommercialRoutes = () => {
         <Route path="home" element={<Dashboard />} />
         <Route path="contracts" element={<ContratsPage />} />
         <Route path="factures" element={<FacturesPage />} />
+        <Route path="catalogue" element={<CataloguePage />} />
         <Route path="clients" element={<ClientsPage />} />
         <Route path="prospects" element={<ProspectsPage />} />
         <Route path="stock" element={<StockPage />} />

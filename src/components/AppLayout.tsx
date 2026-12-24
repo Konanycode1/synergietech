@@ -1,6 +1,7 @@
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import {
+  BookOpen,
   Building2,
   ClipboardList,
   FileText,
@@ -30,6 +31,7 @@ const NAVIGATION_ICONS: Record<NavigationIcon, typeof LayoutDashboard> = {
   prospects: Users,
   contracts: FileText,
   invoices: Receipt,
+  catalogue: BookOpen,
   clients: Building2,
   interventions: Wrench,
   team: UserCog,
