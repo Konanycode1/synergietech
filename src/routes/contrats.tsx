@@ -30,6 +30,8 @@ import {
   proformaOptionsFromContrat,
   type ProformaOptions,
 } from "@/features/contrats/proforma-pdf";
+import { FactureButton } from "@/features/factures/components/FactureButton";
+import { FactureDevisDialog } from "@/features/factures/components/FactureDialog";
 import { FieldError } from "@/components/PhoneField";
 import { getApiErrorMessage } from "@/lib/api/client";
 import { daysUntil, formatDate, formatFCFA } from "@/lib/formatters";
@@ -119,6 +121,8 @@ export function ContratsPage() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [contratEntretienId, setContratEntretienId] = useState<string | null>(null);
   const contratEntretien = contrats.find((c) => c.id === contratEntretienId);
+  const [aFacturerId, setAFacturerId] = useState<string | null>(null);
+  const aFacturer = contrats.find((c) => c.id === aFacturerId);
   const [searchParams] = useSearchParams();
   const openContratId = searchParams.get("open");
 
@@ -343,6 +347,12 @@ export function ContratsPage() {
                       >
                         <FileSignature className="mr-1 h-3.5 w-3.5" /> Contrat
                       </Button>
+                      <FactureButton
+                        size="sm"
+                        factures={c.factures}
+                        disabled={c.statut === "RESILIE" || c.montant <= 0}
+                        onFacturer={() => setAFacturerId(c.id)}
+                      />
                     </div>
                   </TableCell>
                 </TableRow>
@@ -366,6 +376,12 @@ export function ContratsPage() {
             source={contratEntretien}
             onClose={() => setContratEntretienId(null)}
           />
+        )}
+      </Dialog>
+
+      <Dialog open={!!aFacturer} onOpenChange={(o) => !o && setAFacturerId(null)}>
+        {aFacturer && (
+          <FactureDevisDialog contrat={aFacturer} onClose={() => setAFacturerId(null)} />
         )}
       </Dialog>
     </div>
@@ -396,6 +412,7 @@ function ContratDetail({
     prixUnitaire: 0,
   });
   const [openMaintenance, setOpenMaintenance] = useState(false);
+  const [openFacture, setOpenFacture] = useState(false);
   const { entretiens } = useContratEntretiens(id);
   const [proforma, setProforma] = useState<ProformaOptions | null>(null);
   const proformaRef = useRef<ProformaOptions | null>(null);
@@ -674,6 +691,21 @@ function ContratDetail({
         </Button>
       </div>
 
+      <div className="flex flex-col gap-3 rounded-lg border border-primary/20 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="text-sm font-medium">Facturation</div>
+          <div className="text-xs text-muted-foreground">
+            Le client et les lignes du devis seront repris dans la facture.
+          </div>
+        </div>
+        <FactureButton
+          libelle="Convertir en facture"
+          factures={contrat.factures}
+          disabled={contrat.statut === "RESILIE" || contrat.montant <= 0}
+          onFacturer={() => setOpenFacture(true)}
+        />
+      </div>
+
       {entretiens.length > 0 && (
         <EntretiensList entretiens={entretiens} clientName={clientName} client={client} />
       )}
@@ -713,6 +745,12 @@ function ContratDetail({
             source={contratWithClient}
             onClose={() => setOpenMaintenance(false)}
           />
+        )}
+      </Dialog>
+
+      <Dialog open={openFacture} onOpenChange={setOpenFacture}>
+        {openFacture && (
+          <FactureDevisDialog contrat={contratWithClient} onClose={() => setOpenFacture(false)} />
         )}
       </Dialog>
     </DialogContent>

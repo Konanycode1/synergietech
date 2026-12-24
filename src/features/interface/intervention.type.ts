@@ -1,3 +1,4 @@
+import type { FactureResume } from "./facture.type";
 import { StatutIntervention, TypeIntervention } from "./enum";
 
 export interface APIintervention {
@@ -18,6 +19,7 @@ export interface APIintervention {
 export interface ApiInterventionWithRelations extends APIintervention {
   client?: { id: string; name: string; companyName?: string | null } | null;
   technicien?: { id: string; name: string } | null;
+  factures?: FactureResume[];
 }
 
 export interface CreateInterventionDto {

@@ -228,23 +228,49 @@ const DENSITES_TABLEAU = [
   { fontSize: 7, cellPadding: 0.7 },
 ];
 
+/** Contenu commun au proforma et à la facture, qui partagent la même mise en page. */
+export interface DocumentCommercial {
+  /** Titre du cartouche. */
+  titre: string;
+  /** « Arrêtée la présente … à la somme de ». */
+  designation: string;
+  numero: string;
+  date: string;
+  objet: string;
+  client?: Contrat["client"];
+  lignes: { designation: string; quantite: number; prixUnitaire: number }[];
+  /** Une condition par ligne. */
+  conditions: string;
+  notes: string;
+}
+
 /** Construit le document sans l'enregistrer. */
-export function buildProformaDoc(contrat: Contrat, options: ProformaOptions, numero?: string) {
-  let doc = renderProforma(contrat, options, DENSITES_TABLEAU[0], numero);
+export function buildDocumentCommercial(contenu: DocumentCommercial) {
+  let doc = renderDocument(contenu, DENSITES_TABLEAU[0]);
   for (const densite of DENSITES_TABLEAU.slice(1)) {
     if (doc.getNumberOfPages() === 1) break;
-    doc = renderProforma(contrat, options, densite, numero);
+    doc = renderDocument(contenu, densite);
   }
   return doc;
 }
 
-function renderProforma(
-  contrat: Contrat,
-  options: ProformaOptions,
-  densite: (typeof DENSITES_TABLEAU)[number],
-  numero?: string,
-) {
-  const clientName = contrat.client?.companyName || contrat.client?.name || "-";
+export function buildProformaDoc(contrat: Contrat, options: ProformaOptions, numero?: string) {
+  return buildDocumentCommercial({
+    titre: "FACTURE PROFORMA",
+    designation: "FACTURE PROFORMA",
+    numero: numero ?? contrat.id.slice(0, 8).toUpperCase(),
+    date: formatDate(contrat.dateSignature || new Date().toISOString()),
+    objet: `DEVIS / ${contrat.type}${options.service ? ` / ${options.service}` : ""}`,
+    client: contrat.client,
+    lignes: contrat.lignes ?? [],
+    conditions: options.conditions,
+    notes: options.notes,
+  });
+}
+
+function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_TABLEAU)[number]) {
+  const { client, lignes } = contenu;
+  const clientName = client?.companyName || client?.name || "-";
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
   const rouge: [number, number, number] = [200, 16, 16];
@@ -258,7 +284,6 @@ function renderProforma(
   // Le pied de page occupe les 24 derniers millimètres.
   const basContenu = hauteurPage - 28;
 
-  const lignes = contrat.lignes ?? [];
   const total = lignes.reduce((somme, ligne) => somme + ligne.quantite * ligne.prixUnitaire, 0);
 
   // En-tête centré, sans logo : raison sociale puis activité (jamais plus grande que STS SARL)
@@ -277,22 +302,16 @@ function renderProforma(
   const largeurActivite = doc.getTextWidth(activite) + espacement * (activite.length - 1);
   doc.text(activite, centrePage - largeurActivite / 2, 29.5, { charSpace: espacement });
 
-  const numeroAffiche = numero ?? contrat.id.slice(0, 8).toUpperCase();
-  const dateProforma = contrat.dateSignature
-    ? formatDate(contrat.dateSignature)
-    : formatDate(new Date().toISOString());
-
   doc.setDrawColor(...rouge);
   doc.setLineWidth(0.7);
   doc.line(marge, 39, largeurPage - marge, 39);
 
-  // Sous le trait : cadre « FACTURE PROFORMA » à gauche, client à droite
+  // Sous le trait : cadre du titre à gauche, client à droite
   const yBloc = 43;
   const largeurCartouche = 62;
   const xClient = marge + largeurCartouche + 6;
   const largeurClient = largeurPage - marge - xClient;
 
-  const client = contrat.client;
   const lignesClient: [string, string][] = [
     ["Tél. :", client?.phone || "-"],
     ["Adresse :", client?.address || "-"],
@@ -308,7 +327,7 @@ function renderProforma(
     15 + valeursClient.reduce((somme, valeur) => somme + valeur.length * 4.3, 0) + 1,
   );
 
-  // Cadre FACTURE PROFORMA
+  // Cadre du titre
   const hauteurCartouche = hauteurClient;
   const hauteurTitre = 10;
   doc.setFillColor(...rouge);
@@ -316,7 +335,7 @@ function renderProforma(
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
-  doc.text("FACTURE PROFORMA", marge + largeurCartouche / 2, yBloc + 6.7, { align: "center" });
+  doc.text(contenu.titre, marge + largeurCartouche / 2, yBloc + 6.7, { align: "center" });
 
   doc.setDrawColor(...rouge);
   doc.setLineWidth(0.3);
@@ -332,8 +351,8 @@ function renderProforma(
   doc.text("N° :", marge + 3, yNumero);
   doc.text("Date :", marge + 3, yDate);
   doc.setFont("helvetica", "bold");
-  doc.text(numeroAffiche, marge + largeurCartouche - 3, yNumero, { align: "right" });
-  doc.text(dateProforma, marge + largeurCartouche - 3, yDate, { align: "right" });
+  doc.text(contenu.numero, marge + largeurCartouche - 3, yNumero, { align: "right" });
+  doc.text(contenu.date, marge + largeurCartouche - 3, yDate, { align: "right" });
 
   // Cadre CLIENT
   doc.setFillColor(245, 245, 245);
@@ -372,10 +391,7 @@ function renderProforma(
   doc.setTextColor(0, 0, 0);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(12);
-  const objet: string[] = doc.splitTextToSize(
-    `DEVIS / ${contrat.type}${options.service ? ` / ${options.service}` : ""}`,
-    largeurPage - marge - xObjet,
-  );
+  const objet: string[] = doc.splitTextToSize(contenu.objet, largeurPage - marge - xObjet);
   doc.text(objet, xObjet, yObjet);
   const finEntete = yObjet + (objet.length - 1) * 5.5 + 1;
 
@@ -464,7 +480,7 @@ function renderProforma(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
   doc.setTextColor(0, 0, 0);
-  doc.text("ARRÊTÉE LA PRÉSENTE FACTURE PROFORMA À LA SOMME DE :", marge, y);
+  doc.text(`ARRÊTÉE LA PRÉSENTE ${contenu.designation} À LA SOMME DE :`, marge, y);
   y += 5;
 
   doc.setFont("helvetica", "normal");
@@ -473,7 +489,7 @@ function renderProforma(
   y += texteMontant.length * 4;
 
   // Conditions de règlement
-  const conditions = options.conditions
+  const conditions = contenu.conditions
     .split("\n")
     .map((ligne) => ligne.trim())
     .filter(Boolean)
@@ -503,7 +519,7 @@ function renderProforma(
   const largeurNotes = largeurContenu - largeurSignature - 6;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8.5);
-  const lignesNotes = options.notes
+  const lignesNotes = contenu.notes
     .trim()
     .split("\n")
     .flatMap((ligne) =>

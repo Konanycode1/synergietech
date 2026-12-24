@@ -1,6 +1,7 @@
 import { AppLayout } from "@/components/AppLayout";
 import { Dashboard } from "@/routes";
 import { ContratsPage } from "@/routes/contrats";
+import { FacturesPage } from "@/routes/factures";
 import { ClientsPage } from "@/routes/clients";
 import { EquipePage } from "@/routes/equipe";
 import { InterventionsPage } from "@/routes/interventions";
@@ -18,6 +19,7 @@ const AdminRoutes = () => {
         <Route index element={<Navigate to="home" replace />} />
         <Route path="home" element={<Dashboard />} />
         <Route path="contracts" element={<ContratsPage />} />
+        <Route path="factures" element={<FacturesPage />} />
         <Route path="clients" element={<ClientsPage />} />
         <Route path="equipes" element={<EquipePage />} />
         <Route path="interventions" element={<InterventionsPage />} />
