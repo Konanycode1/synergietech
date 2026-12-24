@@ -26,6 +26,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -223,6 +224,11 @@ function FactureDetail({ facture }: { facture: Facture }) {
         </DialogDescription>
       </DialogHeader>
 
+      {peutGerer && facture.statut === "EMISE" && (
+        // La clé recharge le champ quand l'échéance enregistrée change.
+        <EcheanceForm key={facture.dateEcheance} facture={facture} />
+      )}
+
       {facture.objet && <p className="text-sm">Objet : {facture.objet}</p>}
 
       <div className="rounded-md border">
@@ -310,5 +316,49 @@ function FactureDetail({ facture }: { facture: Facture }) {
         </AlertDialogContent>
       </AlertDialog>
     </DialogContent>
+  );
+}
+
+/** Seule l'échéance d'une facture émise reste modifiable ; vide, elle est retirée. */
+function EcheanceForm({ facture }: { facture: Facture }) {
+  const { changerEcheanceFacture } = useFactureActions();
+  const actuelle = facture.dateEcheance?.slice(0, 10) ?? "";
+  const [date, setDate] = useState(actuelle);
+  const [enCours, setEnCours] = useState(false);
+
+  const enregistrer = async () => {
+    setEnCours(true);
+    try {
+      await changerEcheanceFacture(facture.id, date || null);
+      toast.success(date ? `Échéance fixée au ${formatDate(date)}` : "Échéance retirée");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "La modification de l'échéance a échoué."));
+    } finally {
+      setEnCours(false);
+    }
+  };
+
+  return (
+    <form
+      className="flex items-end gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void enregistrer();
+      }}
+    >
+      <div>
+        <Label htmlFor="facture-detail-echeance">Échéance</Label>
+        <Input
+          id="facture-detail-echeance"
+          type="date"
+          className="w-44"
+          value={date}
+          onChange={(event) => setDate(event.target.value)}
+        />
+      </div>
+      <Button type="submit" variant="outline" disabled={enCours || date === actuelle}>
+        {enCours ? "Enregistrement..." : "Enregistrer"}
+      </Button>
+    </form>
   );
 }

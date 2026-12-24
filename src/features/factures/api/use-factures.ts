@@ -63,5 +63,14 @@ export function useFactureActions() {
       await refresh();
       return facture;
     },
+    /** `null` retire l'échéance. L'API n'accepte que les factures émises. */
+    changerEcheanceFacture: async (id: string, dateEcheance: string | null) => {
+      const facture = await apiRequest<Facture>(apiEndpoints.factureEcheance(id), {
+        method: "PATCH",
+        body: { dateEcheance },
+      });
+      await refresh();
+      return facture;
+    },
   };
 }
