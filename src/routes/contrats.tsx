@@ -1177,7 +1177,7 @@ function EntretiensList({
       title: e.titre,
       clientName,
       clientRepresentative: client?.companyName ? client.name : undefined,
-      clientAddress: e.siteDescription || client?.address,
+      clientAddress: e.siteDescription || client?.address || undefined,
       service: e.service,
       siteDescription: e.siteDescription ?? "",
       frequency: e.frequence,

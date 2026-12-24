@@ -173,7 +173,7 @@ export function MaintenanceContractDialog({
         title: values.title,
         clientName,
         clientRepresentative: client?.companyName ? client.name : undefined,
-        clientAddress: values.siteDescription || client?.address,
+        clientAddress: values.siteDescription || client?.address || undefined,
         service: values.service,
         siteDescription: values.siteDescription,
         frequency: values.frequency,
