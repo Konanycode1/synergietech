@@ -1,5 +1,6 @@
 import useSWR, { useSWRConfig } from "swr";
 
+import { entrepriseClient } from "@/features/clients/nom";
 import { apiRequest } from "@/lib/api/client";
 import { apiEndpoints } from "@/lib/api/endpoints";
 import { extractList, type ListResponse } from "@/lib/api/list-response";
@@ -40,7 +41,7 @@ function toUiIntervention(intervention: ApiInterventionWithRelations): Intervent
     id: intervention.id,
     contratId: intervention.contratId ?? undefined,
     clientNom: intervention.client?.name ?? "",
-    clientEntreprise: intervention.client?.companyName ?? undefined,
+    clientEntreprise: entrepriseClient(intervention.client) || undefined,
     createdAt: intervention.createdAt,
     type: typeInt[intervention.type] ?? "INSTALLATION",
     technicien: intervention.technicien?.name ?? "Non assigné",

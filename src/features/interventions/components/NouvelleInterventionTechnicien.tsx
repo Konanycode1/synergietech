@@ -14,6 +14,7 @@ import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useClients } from "@/features/clients/api/use-client";
+import { nomClient as nomDuClient } from "@/features/clients/nom";
 import { useContrats } from "@/features/contrats/api/use-contrats";
 import type { Contrat } from "@/features/interface/contrats.type";
 import {
@@ -73,7 +74,7 @@ export function NouvelleInterventionTechnicien({ onClose }: { onClose: () => voi
   const clientsById = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients]);
   const nomClient = (contrat: Contrat) => {
     const client = contrat.client ?? clientsById.get(contrat.clientId);
-    return client?.companyName || client?.name || "Client non renseigné";
+    return nomDuClient(client) || "Client non renseigné";
   };
 
   const ouverts = useMemo(() => {
