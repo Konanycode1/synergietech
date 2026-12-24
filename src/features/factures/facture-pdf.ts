@@ -4,6 +4,9 @@ import { buildDocumentCommercial } from "@/features/contrats/proforma-pdf";
 import type { Facture } from "@/features/interface/facture.type";
 import { formatDate } from "@/lib/formatters";
 
+/** Imprimée en rouge sur toutes les factures. */
+const MENTION_MONITEUR = "Le moniteur de visualisation à la charge du client";
+
 /** Construit la facture, avec la même mise en page que le proforma. */
 export function buildFactureDoc(facture: Facture) {
   const conditions = [
@@ -28,6 +31,7 @@ export function buildFactureDoc(facture: Facture) {
     client: facture.client,
     lignes: facture.lignes,
     conditions: conditions.filter(Boolean).join("\n"),
+    mentionRouge: MENTION_MONITEUR,
     notes: notes.filter(Boolean).join("\n"),
   });
 }

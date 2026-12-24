@@ -407,9 +407,9 @@ function InterventionsBoard({ isAdmin }: { isAdmin: boolean }) {
               <TableHeader>
                 <TableRow>
                   <TableHead>Date & heure</TableHead>
+                  <TableHead>Technicien</TableHead>
                   <TableHead>Client</TableHead>
                   <TableHead>Type</TableHead>
-                  <TableHead>Technicien</TableHead>
                   <TableHead>Statut</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
@@ -438,6 +438,7 @@ function InterventionsBoard({ isAdmin }: { isAdmin: boolean }) {
                       <TableCell className="text-xs whitespace-nowrap">
                         {formatDateTime(i.dateHeure)}
                       </TableCell>
+                      <TableCell className="text-xs">{i.technicien}</TableCell>
                       <TableCell>
                         <div className="font-medium">{i.clientNom || "-"}</div>
                         {i.clientEntreprise && (
@@ -445,7 +446,6 @@ function InterventionsBoard({ isAdmin }: { isAdmin: boolean }) {
                         )}
                       </TableCell>
                       <TableCell className="text-xs">{TYPE_LABEL[i.type] ?? i.type}</TableCell>
-                      <TableCell className="text-xs">{i.technicien}</TableCell>
                       <TableCell>
                         <Badge variant="outline" className={STATUT_STYLE[i.statut]}>
                           {STATUT_LABEL[i.statut] ?? i.statut}

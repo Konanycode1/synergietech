@@ -9,6 +9,7 @@ import {
   exportMaintenanceContractPDF,
 } from "@/features/contrats/maintenance-contract-pdf";
 import { useClient } from "@/features/clients/api/use-client";
+import { entrepriseClient, nomClient } from "@/features/clients/nom";
 import { useContratActions } from "@/features/contrats/api/use-contrats";
 import { getApiErrorMessage } from "@/lib/api/client";
 import type { Contrat } from "@/features/interface/contrats.type";
@@ -77,7 +78,7 @@ export function MaintenanceContractDialog({
 }) {
   const { client: linkedClient, isLoading: isClientLoading } = useClient(source.clientId);
   const client = linkedClient ?? source.client;
-  const clientName = client?.companyName || client?.name || "Client";
+  const clientName = nomClient(client) || "Client";
   const { addEntretien } = useContratActions();
 
   const {
@@ -172,7 +173,7 @@ export function MaintenanceContractDialog({
       exportMaintenanceContractPDF({
         title: values.title,
         clientName,
-        clientRepresentative: client?.companyName ? client.name : undefined,
+        clientRepresentative: entrepriseClient(client) ? client?.name : undefined,
         clientAddress: values.siteDescription || client?.address || undefined,
         service: values.service,
         siteDescription: values.siteDescription,

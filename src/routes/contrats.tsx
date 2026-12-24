@@ -73,6 +73,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "sonner";
+import { entrepriseClient, nomClient } from "@/features/clients/nom";
 import { useClient, useClients } from "@/features/clients/api/use-client";
 import { StatutContrat, TypeContrat} from "@/features/interface/enum";
 
@@ -170,7 +171,7 @@ export function ContratsPage() {
 
   const clientDe = (c: (typeof contrats)[number]) => {
     const client = clientsById.get(c.clientId) ?? c.client;
-    return { nom: client?.name || "", entreprise: client?.companyName || "" };
+    return { nom: client?.name || "", entreprise: entrepriseClient(client) };
   };
 
   const filtered = sorted.filter((c) => {
@@ -477,7 +478,7 @@ function ContratDetail({
   if (!contrat || !proforma) return null;
 
   const client = linkedClient ?? contrat.client;
-  const clientName = client?.companyName || client?.name || "Client non renseigné";
+  const clientName = nomClient(client) || "Client non renseigné";
   const contratWithClient = { ...contrat, client };
   const j = daysUntil(contrat.dateEcheance);
   return (
@@ -777,7 +778,16 @@ function ContratDetail({
 
       <Dialog open={openFacture} onOpenChange={setOpenFacture}>
         {openFacture && (
-          <FactureDevisDialog contrat={contratWithClient} onClose={() => setOpenFacture(false)} />
+          // Les textes affichés à l'écran, même si leur enregistrement est encore en cours.
+          <FactureDevisDialog
+            contrat={{
+              ...contratWithClient,
+              service: proforma.service || null,
+              conditionsPaiement: proforma.conditions,
+              notes: proforma.notes,
+            }}
+            onClose={() => setOpenFacture(false)}
+          />
         )}
       </Dialog>
     </DialogContent>
@@ -1262,7 +1272,7 @@ function EntretiensList({
     exportMaintenanceContractPDF({
       title: e.titre,
       clientName,
-      clientRepresentative: client?.companyName ? client.name : undefined,
+      clientRepresentative: entrepriseClient(client) ? client?.name : undefined,
       clientAddress: e.siteDescription || client?.address || undefined,
       service: e.service,
       siteDescription: e.siteDescription ?? "",

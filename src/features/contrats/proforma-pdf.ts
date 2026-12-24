@@ -1,6 +1,7 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
+import { nomClient as nomDuClient } from "@/features/clients/nom";
 import { drawCompanyFooter } from "@/features/contrats/maintenance-contract-pdf";
 import type { Contrat } from "@/features/interface/contrats.type";
 import { formatDate, formatFCFA } from "@/lib/formatters";
@@ -23,6 +24,13 @@ export const DEFAULT_PROFORMA_OPTIONS: ProformaOptions = {
     "\n" +
     "Proforma valable 01 mois",
 };
+
+/** Mention légale imprimée au-dessus du pied de page, sur chaque page des devis et factures. */
+const CLAUSE_RESERVE_PROPRIETE =
+  "Clause de réservation de propriété : les marchandises présentement vendues restent la propriété " +
+  "du vendeur jusqu'au paiement complet du prix. Le vendeur se réserve le droit de les reprendre au " +
+  "cas où elles ne seraient pas payées à l'échéance prévue. Pénalité de retard de règlement de 10% " +
+  "loi du 31/12/92";
 
 const storageKey = (contratId: string) => `sts:proforma:${contratId}`;
 
@@ -241,6 +249,8 @@ export interface DocumentCommercial {
   lignes: { designation: string; quantite: number; prixUnitaire: number }[];
   /** Une condition par ligne. */
   conditions: string;
+  /** Mention fixe en rouge, au-dessus des notes et de la signature. */
+  mentionRouge?: string;
   notes: string;
 }
 
@@ -270,7 +280,7 @@ export function buildProformaDoc(contrat: Contrat, options: ProformaOptions, num
 
 function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_TABLEAU)[number]) {
   const { client, lignes } = contenu;
-  const clientName = client?.companyName || client?.name || "-";
+  const clientName = nomDuClient(client) || "-";
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
   const rouge: [number, number, number] = [200, 16, 16];
@@ -281,8 +291,13 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
   const marge = 14;
   const largeurContenu = largeurPage - marge * 2;
   const margeHautSuite = 16;
-  // Le pied de page occupe les 24 derniers millimètres.
-  const basContenu = hauteurPage - 28;
+  // Le pied de page occupe les 24 derniers millimètres, la clause est juste au-dessus.
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  const lignesClause: string[] = doc.splitTextToSize(CLAUSE_RESERVE_PROPRIETE, largeurContenu);
+  const interligneClause = 3.6;
+  const hautClause = hauteurPage - 26 - lignesClause.length * interligneClause;
+  const basContenu = hautClause - 3;
 
   const total = lignes.reduce((somme, ligne) => somme + ligne.quantite * ligne.prixUnitaire, 0);
 
@@ -347,12 +362,18 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
   doc.setFontSize(9);
   const yNumero = (yBloc + hauteurTitre + yMilieu) / 2 + 1.5;
   const yDate = (yMilieu + yBloc + hauteurCartouche) / 2 + 1.5;
-  doc.setFont("helvetica", "normal");
-  doc.text("N° :", marge + 3, yNumero);
-  doc.text("Date :", marge + 3, yDate);
-  doc.setFont("helvetica", "bold");
-  doc.text(contenu.numero, marge + largeurCartouche - 3, yNumero, { align: "right" });
-  doc.text(contenu.date, marge + largeurCartouche - 3, yDate, { align: "right" });
+  // La valeur suit directement son libellé : « N°: 30STS2026 »
+  const champs: [string, string, number][] = [
+    ["N°: ", contenu.numero, yNumero],
+    ["Date: ", contenu.date, yDate],
+  ];
+  champs.forEach(([libelle, valeur, yChamp]) => {
+    doc.setFont("helvetica", "normal");
+    doc.text(libelle, marge + 3, yChamp);
+    const xValeur = marge + 3 + doc.getTextWidth(libelle);
+    doc.setFont("helvetica", "bold");
+    doc.text(valeur, xValeur, yChamp);
+  });
 
   // Cadre CLIENT
   doc.setFillColor(245, 245, 245);
@@ -514,6 +535,17 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
     y += hauteurCadre + 4;
   }
 
+  if (contenu.mentionRouge) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    const lignesMention: string[] = doc.splitTextToSize(contenu.mentionRouge, largeurContenu);
+    const hauteurMention = lignesMention.length * 4 + 3;
+    reserver(hauteurMention);
+    doc.setTextColor(...rouge);
+    lignesMention.forEach((ligne, index) => doc.text(ligne, marge, y + 3 + index * 4));
+    y += hauteurMention;
+  }
+
   // NB à gauche, place de la signature et du cachet de la direction à droite
   const largeurSignature = 70;
   const largeurNotes = largeurContenu - largeurSignature - 6;
@@ -538,10 +570,16 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
   doc.setTextColor(...gris);
   doc.text("Signature et cachet", centreSignature, y + 8, { align: "center" });
 
-  // Pied de page identique à celui du contrat d'entretien
+  // Clause puis pied de page (identique à celui du contrat d'entretien) sur chaque page
   const totalPages = doc.getNumberOfPages();
   for (let page = 1; page <= totalPages; page += 1) {
     doc.setPage(page);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(0, 0, 0);
+    lignesClause.forEach((ligne, index) =>
+      doc.text(ligne, marge, hautClause + 3 + index * interligneClause),
+    );
     drawCompanyFooter(doc, marge, page, totalPages);
   }
 
@@ -550,7 +588,7 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
 
 export function exportProformaPDF(contrat: Contrat, options: ProformaOptions, numero?: string) {
   try {
-    const clientName = contrat.client?.companyName || contrat.client?.name || "";
+    const clientName = nomDuClient(contrat.client);
     const nomClient = (clientName || contrat.id).replace(/[\\/:*?"<>|]/g, "-").trim();
     const prefixe = numero ? `proforma-${numero}` : "proforma";
     buildProformaDoc(contrat, options, numero).save(`${prefixe}-${nomClient || contrat.id}.pdf`);
