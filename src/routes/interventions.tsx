@@ -19,6 +19,7 @@ import { z } from "zod";
 import { type Intervention } from "@/types";
 import { useContrats } from "@/features/contrats/api/use-contrats";
 import { useClients } from "@/features/clients/api/use-client";
+import { entrepriseClient, libelleAvecEntreprise } from "@/features/clients/nom";
 import { useUsers } from "@/features/equipe/api/use-equipe";
 import {
   RoleSTS,
@@ -1067,11 +1068,10 @@ function NewInterventionDialog({ onClose }: { onClose: () => void }) {
     () => [...clients].sort((a, b) => a.name.localeCompare(b.name, "fr")),
     [clients],
   );
-  /** « Nom — Entreprise » : le nom du client d'abord, l'entreprise ensuite. */
   const libelleClient = (contrat: (typeof contrats)[number]) => {
     const client = clientsById.get(contrat.clientId) ?? contrat.client;
     if (!client) return "Client non renseigné";
-    return client.companyName ? `${client.name} — ${client.companyName}` : client.name;
+    return libelleAvecEntreprise(client);
   };
   const techniciens = useMemo(
     () => users.filter((user) => user.role === RoleSTS.TECHNICIEN && user.isActive),
@@ -1171,8 +1171,7 @@ function NewInterventionDialog({ onClose }: { onClose: () => void }) {
                 <SelectContent>
                   {clientsTries.map((client) => (
                     <SelectItem key={client.id} value={client.id}>
-                      {client.name}
-                      {client.companyName ? ` — ${client.companyName}` : ""}
+                      {libelleAvecEntreprise(client)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -1182,7 +1181,7 @@ function NewInterventionDialog({ onClose }: { onClose: () => void }) {
           <FieldError message={errors.clientId?.message} />
           {clientChoisi && (
             <p className="mt-1 text-xs text-muted-foreground">
-              {[clientChoisi.companyName, clientChoisi.phone, clientChoisi.address]
+              {[entrepriseClient(clientChoisi), clientChoisi.phone, clientChoisi.address]
                 .filter(Boolean)
                 .join(" · ")}
             </p>

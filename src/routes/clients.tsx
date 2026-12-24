@@ -36,6 +36,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useClients, useClientActions } from "@/features/clients/api/use-client";
+import { entrepriseClient } from "@/features/clients/nom";
 import type { Client } from "@/features/interface/client.type";
 import { DialogTrigger } from "@radix-ui/react-dialog";
 import {
@@ -249,7 +250,7 @@ export function ClientsPage() {
     return clients.filter((client) =>
       [
         client.name,
-        client.companyName,
+        entrepriseClient(client),
         client.apporteurAffaires,
         client.email,
         client.phone,
@@ -336,10 +337,10 @@ export function ClientsPage() {
                   <TableCell>
                     <div className="font-medium">{client.name}</div>
                     {/* Ancienne saisie : l'entreprise était un champ à part. */}
-                    {client.companyName && client.companyName !== client.name && (
+                    {entrepriseClient(client) && entrepriseClient(client) !== client.name && (
                       <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                         <Building2 className="h-3 w-3" />
-                        {client.companyName}
+                        {entrepriseClient(client)}
                       </div>
                     )}
                   </TableCell>
