@@ -18,7 +18,12 @@ import {
   useContrats,
 } from "@/features/contrats/api/use-contrats";
 import { exportMaintenanceContractPDF } from "@/features/contrats/maintenance-contract-pdf";
-import type { Contrat, ContratEntretien, LigneContrat } from "@/features/interface/contrats.type";
+import type {
+  Contrat,
+  ContratEntretien,
+  CreateLigneContratDto,
+  LigneContrat,
+} from "@/features/interface/contrats.type";
 import { MaintenanceContractDialog } from "@/features/contrats/components/MaintenanceContractDialog";
 import {
   DEFAULT_PROFORMA_OPTIONS,
@@ -30,6 +35,9 @@ import {
   proformaOptionsFromContrat,
   type ProformaOptions,
 } from "@/features/contrats/proforma-pdf";
+import { CataloguePicker } from "@/features/catalogue/components/CataloguePicker";
+import { FactureButton } from "@/features/factures/components/FactureButton";
+import { FactureDevisDialog } from "@/features/factures/components/FactureDialog";
 import { FieldError } from "@/components/PhoneField";
 import { getApiErrorMessage } from "@/lib/api/client";
 import { daysUntil, formatDate, formatFCFA } from "@/lib/formatters";
@@ -65,6 +73,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "sonner";
+import { entrepriseClient, nomClient } from "@/features/clients/nom";
 import { useClient, useClients } from "@/features/clients/api/use-client";
 import { StatutContrat, TypeContrat} from "@/features/interface/enum";
 
@@ -119,6 +128,8 @@ export function ContratsPage() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [contratEntretienId, setContratEntretienId] = useState<string | null>(null);
   const contratEntretien = contrats.find((c) => c.id === contratEntretienId);
+  const [aFacturerId, setAFacturerId] = useState<string | null>(null);
+  const aFacturer = contrats.find((c) => c.id === aFacturerId);
   const [searchParams] = useSearchParams();
   const openContratId = searchParams.get("open");
 
@@ -160,7 +171,7 @@ export function ContratsPage() {
 
   const clientDe = (c: (typeof contrats)[number]) => {
     const client = clientsById.get(c.clientId) ?? c.client;
-    return { nom: client?.name || "", entreprise: client?.companyName || "" };
+    return { nom: client?.name || "", entreprise: entrepriseClient(client) };
   };
 
   const filtered = sorted.filter((c) => {
@@ -343,6 +354,12 @@ export function ContratsPage() {
                       >
                         <FileSignature className="mr-1 h-3.5 w-3.5" /> Contrat
                       </Button>
+                      <FactureButton
+                        size="sm"
+                        factures={c.factures}
+                        disabled={c.statut === "RESILIE" || c.montant <= 0}
+                        onFacturer={() => setAFacturerId(c.id)}
+                      />
                     </div>
                   </TableCell>
                 </TableRow>
@@ -366,6 +383,12 @@ export function ContratsPage() {
             source={contratEntretien}
             onClose={() => setContratEntretienId(null)}
           />
+        )}
+      </Dialog>
+
+      <Dialog open={!!aFacturer} onOpenChange={(o) => !o && setAFacturerId(null)}>
+        {aFacturer && (
+          <FactureDevisDialog contrat={aFacturer} onClose={() => setAFacturerId(null)} />
         )}
       </Dialog>
     </div>
@@ -396,6 +419,7 @@ function ContratDetail({
     prixUnitaire: 0,
   });
   const [openMaintenance, setOpenMaintenance] = useState(false);
+  const [openFacture, setOpenFacture] = useState(false);
   const { entretiens } = useContratEntretiens(id);
   const [proforma, setProforma] = useState<ProformaOptions | null>(null);
   const proformaRef = useRef<ProformaOptions | null>(null);
@@ -431,10 +455,30 @@ function ContratDetail({
     }
   };
 
+  /** Ajoute les produits l'un après l'autre pour garder leur ordre. */
+  const ajouterProduits = async (produits: CreateLigneContratDto[]) => {
+    let ajoutes = 0;
+    try {
+      for (const p of produits) {
+        await addLigne(id, p.designation, p.quantite, p.prixUnitaire);
+        ajoutes += 1;
+      }
+      toast.success(`${ajoutes} produit(s) ajouté(s) au devis`);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "L'ajout des produits a échoué."), {
+        // Évite de rajouter en double les produits déjà passés.
+        description:
+          ajoutes > 0
+            ? `${ajoutes} produit(s) sur ${produits.length} déjà ajouté(s) au devis.`
+            : undefined,
+      });
+    }
+  };
+
   if (!contrat || !proforma) return null;
 
   const client = linkedClient ?? contrat.client;
-  const clientName = client?.companyName || client?.name || "Client non renseigné";
+  const clientName = nomClient(client) || "Client non renseigné";
   const contratWithClient = { ...contrat, client };
   const j = daysUntil(contrat.dateEcheance);
   return (
@@ -599,6 +643,7 @@ function ContratDetail({
           </Button>
         </div>
         <div className="flex flex-wrap items-center gap-2 mt-2">
+          <CataloguePicker onAjouter={(produits) => void ajouterProduits(produits)} />
           <span className="text-xs text-muted-foreground">Lignes types :</span>
           {LIGNES_ANNEXES_PAR_DEFAUT.map((description) => (
             <Button
@@ -674,6 +719,21 @@ function ContratDetail({
         </Button>
       </div>
 
+      <div className="flex flex-col gap-3 rounded-lg border border-primary/20 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="text-sm font-medium">Facturation</div>
+          <div className="text-xs text-muted-foreground">
+            Le client et les lignes du devis seront repris dans la facture.
+          </div>
+        </div>
+        <FactureButton
+          libelle="Convertir en facture"
+          factures={contrat.factures}
+          disabled={contrat.statut === "RESILIE" || contrat.montant <= 0}
+          onFacturer={() => setOpenFacture(true)}
+        />
+      </div>
+
       {entretiens.length > 0 && (
         <EntretiensList entretiens={entretiens} clientName={clientName} client={client} />
       )}
@@ -712,6 +772,21 @@ function ContratDetail({
           <MaintenanceContractDialog
             source={contratWithClient}
             onClose={() => setOpenMaintenance(false)}
+          />
+        )}
+      </Dialog>
+
+      <Dialog open={openFacture} onOpenChange={setOpenFacture}>
+        {openFacture && (
+          // Les textes affichés à l'écran, même si leur enregistrement est encore en cours.
+          <FactureDevisDialog
+            contrat={{
+              ...contratWithClient,
+              service: proforma.service || null,
+              conditionsPaiement: proforma.conditions,
+              notes: proforma.notes,
+            }}
+            onClose={() => setOpenFacture(false)}
           />
         )}
       </Dialog>
@@ -765,12 +840,30 @@ function NewContratDialog({ onClose }: { onClose: () => void }) {
     fields: lignes,
     insert: insertLigne,
     remove: removeLigne,
+    replace: replaceLignes,
   } = useFieldArray({ control, name: "lignes" });
   const lignesValues = watch("lignes");
   const total = lignesValues.reduce(
     (somme, ligne) => somme + (ligne.quantite || 0) * (ligne.prixUnitaire || 0),
     0,
   );
+
+  /** Produits du catalogue placés avant les consommables et la pose ; les lignes vides sont retirées. */
+  const ajouterProduits = (produits: CreateLigneContratDto[]) => {
+    const remplies = lignesValues.filter((ligne) => ligne.description.trim() !== "");
+    const indexAnnexe = remplies.findIndex((ligne) => estLigneAnnexe(ligne.description));
+    const position = indexAnnexe === -1 ? remplies.length : indexAnnexe;
+    replaceLignes([
+      ...remplies.slice(0, position),
+      ...produits.map(({ designation, quantite, prixUnitaire }) => ({
+        description: designation,
+        quantite,
+        prixUnitaire,
+      })),
+      ...remplies.slice(position),
+    ]);
+    clearErrors("lignes");
+  };
 
   const submit = async (values: ContratFormValues) => {
     clearErrors("root.server");
@@ -945,24 +1038,27 @@ function NewContratDialog({ onClose }: { onClose: () => void }) {
         <div className="mt-2">
           <div className="flex items-center justify-between mb-2">
             <Label>Lignes du devis</Label>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                // Nouvelle ligne juste au-dessus des consommables / de la pose
-                const indexAnnexe = lignesValues.findIndex((ligne) =>
-                  estLigneAnnexe(ligne.description ?? ""),
-                );
-                insertLigne(indexAnnexe === -1 ? lignesValues.length : indexAnnexe, {
-                  description: "",
-                  quantite: 1,
-                  prixUnitaire: 0,
-                });
-              }}
-            >
-              <Plus className="h-3.5 w-3.5 mr-1" /> Ajouter une ligne
-            </Button>
+            <div className="flex gap-2">
+              <CataloguePicker onAjouter={ajouterProduits} />
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  // Nouvelle ligne juste au-dessus des consommables / de la pose
+                  const indexAnnexe = lignesValues.findIndex((ligne) =>
+                    estLigneAnnexe(ligne.description ?? ""),
+                  );
+                  insertLigne(indexAnnexe === -1 ? lignesValues.length : indexAnnexe, {
+                    description: "",
+                    quantite: 1,
+                    prixUnitaire: 0,
+                  });
+                }}
+              >
+                <Plus className="h-3.5 w-3.5 mr-1" /> Ajouter une ligne
+              </Button>
+            </div>
           </div>
           <div className="rounded-md border overflow-hidden">
             <div className="grid grid-cols-[1fr_80px_130px_130px_36px] gap-2 px-3 py-2 bg-muted/50 text-[11px] uppercase tracking-wide text-muted-foreground font-medium">
@@ -1176,8 +1272,8 @@ function EntretiensList({
     exportMaintenanceContractPDF({
       title: e.titre,
       clientName,
-      clientRepresentative: client?.companyName ? client.name : undefined,
-      clientAddress: e.siteDescription || client?.address,
+      clientRepresentative: entrepriseClient(client) ? client?.name : undefined,
+      clientAddress: e.siteDescription || client?.address || undefined,
       service: e.service,
       siteDescription: e.siteDescription ?? "",
       frequency: e.frequence,

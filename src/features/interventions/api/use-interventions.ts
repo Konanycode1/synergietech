@@ -50,6 +50,7 @@ function toUiIntervention(intervention: ApiInterventionWithRelations): Intervent
     description: intervention.description ?? "",
     rapport: intervention.rapport ?? undefined,
     materielRemplace: intervention.materielRemplace,
+    factures: intervention.factures,
   };
 }
 

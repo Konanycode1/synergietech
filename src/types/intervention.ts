@@ -1,3 +1,5 @@
+import type { FactureResume } from "@/features/interface/facture.type";
+
 export type InterventionType =
   "INSTALLATION" | "MAINTENANCE_PREVENTIVE" | "DEPANNAGE" | "CONTROLE_PERIODIQUE";
 
@@ -18,4 +20,5 @@ export interface Intervention {
   description: string;
   rapport?: string;
   materielRemplace?: boolean;
+  factures?: FactureResume[];
 }

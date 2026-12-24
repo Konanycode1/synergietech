@@ -59,17 +59,21 @@ const formatDate = (value?: string | null) => {
   }).format(date);
 };
 
-const clientFormSchema = z.object({
-  name: z.string().trim().min(1, "Le nom est obligatoire").max(120),
-  companyName: z
+const facultatif = (max: number) =>
+  z
     .string()
     .trim()
-    .max(120)
+    .max(max)
     .refine((value) => value === "" || value.length >= 2, "Au moins 2 caractères")
-    .optional(),
-  phone: z.string().trim().min(1, "Le téléphone est obligatoire"),
+    .optional();
+
+const clientFormSchema = z.object({
+  // `name` côté API : le client lui-même, particulier ou entreprise.
+  name: z.string().trim().min(2, "Au moins 2 caractères").max(120),
+  apporteurAffaires: facultatif(120),
+  phone: z.string().trim().max(30).optional(),
   email: z.string().trim().email("E-mail invalide").optional().or(z.literal("")),
-  address: z.string().trim().min(1, "L'adresse est obligatoire"),
+  address: z.string().trim().max(255).optional(),
 });
 
 type ClientFormValues = z.infer<typeof clientFormSchema>;
@@ -88,7 +92,7 @@ function ClientDialog({ client, onClose }: { client?: Client; onClose: () => voi
     resolver: zodResolver(clientFormSchema),
     defaultValues: {
       name: client?.name ?? "",
-      companyName: client?.companyName ?? "",
+      apporteurAffaires: client?.apporteurAffaires ?? "",
       phone: client?.phone ?? "",
       email: client?.email ?? "",
       address: client?.address ?? "",
@@ -101,19 +105,19 @@ function ClientDialog({ client, onClose }: { client?: Client; onClose: () => voi
       if (client) {
         await updateClient(client.id, {
           name: values.name,
-          companyName: values.companyName || null,
-          phone: values.phone,
+          apporteurAffaires: values.apporteurAffaires || null,
+          phone: values.phone || null,
           email: values.email || null,
-          address: values.address,
+          address: values.address || null,
         });
         toast.success("Client modifié");
       } else {
         await addClient({
           name: values.name,
-          companyName: values.companyName || undefined,
-          phone: values.phone,
+          apporteurAffaires: values.apporteurAffaires || undefined,
+          phone: values.phone || undefined,
           email: values.email || undefined,
-          address: values.address,
+          address: values.address || undefined,
         });
         toast.success("Client ajouté");
       }
@@ -135,25 +139,38 @@ function ClientDialog({ client, onClose }: { client?: Client; onClose: () => voi
       </DialogHeader>
       <form onSubmit={handleSubmit(submit)} className="grid gap-3">
         <div>
-          <Label>Nom *</Label>
+          <Label>Nom / Entreprise *</Label>
           <Controller
             name="name"
             control={control}
-            render={({ field }) => <Input {...field} aria-invalid={!!errors.name} />}
+            render={({ field }) => (
+              <Input
+                {...field}
+                autoFocus
+                placeholder="Particulier ou société"
+                aria-invalid={!!errors.name}
+              />
+            )}
           />
           <FieldError message={errors.name?.message} />
         </div>
         <div>
-          <Label>Entreprise</Label>
+          <Label>Apporteur d'affaires</Label>
           <Controller
-            name="companyName"
+            name="apporteurAffaires"
             control={control}
-            render={({ field }) => <Input {...field} aria-invalid={!!errors.companyName} />}
+            render={({ field }) => (
+              <Input
+                {...field}
+                placeholder="Personne qui a amené le client"
+                aria-invalid={!!errors.apporteurAffaires}
+              />
+            )}
           />
-          <FieldError message={errors.companyName?.message} />
+          <FieldError message={errors.apporteurAffaires?.message} />
         </div>
         <div>
-          <Label>Téléphone *</Label>
+          <Label>Téléphone</Label>
           <Controller
             name="phone"
             control={control}
@@ -171,7 +188,7 @@ function ClientDialog({ client, onClose }: { client?: Client; onClose: () => voi
           <FieldError message={errors.email?.message} />
         </div>
         <div>
-          <Label>Adresse *</Label>
+          <Label>Adresse</Label>
           <Controller
             name="address"
             control={control}
@@ -230,9 +247,14 @@ export function ClientsPage() {
     if (!query) return clients;
 
     return clients.filter((client) =>
-      [client.name, client.companyName, client.email, client.phone, client.address].some((value) =>
-        value?.toLocaleLowerCase("fr").includes(query),
-      ),
+      [
+        client.name,
+        client.companyName,
+        client.apporteurAffaires,
+        client.email,
+        client.phone,
+        client.address,
+      ].some((value) => value?.toLocaleLowerCase("fr").includes(query)),
     );
   }, [clients, search]);
 
@@ -259,7 +281,7 @@ export function ClientsPage() {
           <Input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Nom, entreprise, téléphone, e-mail…"
+            placeholder="Nom, apporteur, téléphone, e-mail…"
             className="pl-9"
           />
         </div>
@@ -285,7 +307,8 @@ export function ClientsPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Client</TableHead>
+              <TableHead>Nom / Entreprise</TableHead>
+              <TableHead>Apporteur d'affaires</TableHead>
               <TableHead>Contact</TableHead>
               <TableHead>Adresse</TableHead>
               <TableHead>Origine</TableHead>
@@ -299,7 +322,7 @@ export function ClientsPage() {
             {isLoading &&
               Array.from({ length: 5 }).map((_, index) => (
                 <TableRow key={index}>
-                  {Array.from({ length: 6 }).map((__, cellIndex) => (
+                  {Array.from({ length: 7 }).map((__, cellIndex) => (
                     <TableCell key={cellIndex}>
                       <Skeleton className="h-5 w-full max-w-40" />
                     </TableCell>
@@ -312,32 +335,45 @@ export function ClientsPage() {
                 <TableRow key={client.id}>
                   <TableCell>
                     <div className="font-medium">{client.name}</div>
-                    {client.companyName && (
+                    {/* Ancienne saisie : l'entreprise était un champ à part. */}
+                    {client.companyName && client.companyName !== client.name && (
                       <div className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                         <Building2 className="h-3 w-3" />
                         {client.companyName}
                       </div>
                     )}
                   </TableCell>
+                  <TableCell className="text-sm">
+                    {client.apporteurAffaires || <span className="text-muted-foreground">—</span>}
+                  </TableCell>
                   <TableCell>
                     <div className="space-y-1 text-xs">
-                      <div className="flex items-center gap-1.5">
-                        <Phone className="h-3 w-3 text-muted-foreground" />
-                        {client.phone}
-                      </div>
+                      {client.phone && (
+                        <div className="flex items-center gap-1.5">
+                          <Phone className="h-3 w-3 text-muted-foreground" />
+                          {client.phone}
+                        </div>
+                      )}
                       {client.email && (
                         <div className="flex items-center gap-1.5">
                           <Mail className="h-3 w-3 text-muted-foreground" />
                           {client.email}
                         </div>
                       )}
+                      {!client.phone && !client.email && (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </div>
                   </TableCell>
                   <TableCell>
-                    <div className="flex max-w-xs items-start gap-1.5 text-xs">
-                      <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-muted-foreground" />
-                      {client.address}
-                    </div>
+                    {client.address ? (
+                      <div className="flex max-w-xs items-start gap-1.5 text-xs">
+                        <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-muted-foreground" />
+                        {client.address}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     {client.prospectId ? (

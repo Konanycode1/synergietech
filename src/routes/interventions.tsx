@@ -31,6 +31,8 @@ import {
   useInterventionActions,
   useInterventions,
 } from "@/features/interventions/api/use-interventions";
+import { FactureButton } from "@/features/factures/components/FactureButton";
+import { FactureInterventionDialog } from "@/features/factures/components/FactureDialog";
 import { FieldError } from "@/components/PhoneField";
 import { getAppSection } from "@/config/navigation";
 import { ComptaInterventions } from "@/features/interventions/components/ComptaInterventions";
@@ -187,6 +189,7 @@ function InterventionsBoard({ isAdmin }: { isAdmin: boolean }) {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [aSupprimer, setASupprimer] = useState<Intervention | null>(null);
   const [aAnnuler, setAAnnuler] = useState<Intervention | null>(null);
+  const [aFacturer, setAFacturer] = useState<Intervention | null>(null);
   const [enCours, setEnCours] = useState<string | null>(null);
 
   const [search, setSearch] = useState("");
@@ -404,9 +407,9 @@ function InterventionsBoard({ isAdmin }: { isAdmin: boolean }) {
               <TableHeader>
                 <TableRow>
                   <TableHead>Date & heure</TableHead>
+                  <TableHead>Technicien</TableHead>
                   <TableHead>Client</TableHead>
                   <TableHead>Type</TableHead>
-                  <TableHead>Technicien</TableHead>
                   <TableHead>Statut</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
@@ -435,6 +438,7 @@ function InterventionsBoard({ isAdmin }: { isAdmin: boolean }) {
                       <TableCell className="text-xs whitespace-nowrap">
                         {formatDateTime(i.dateHeure)}
                       </TableCell>
+                      <TableCell className="text-xs">{i.technicien}</TableCell>
                       <TableCell>
                         <div className="font-medium">{i.clientNom || "-"}</div>
                         {i.clientEntreprise && (
@@ -442,7 +446,6 @@ function InterventionsBoard({ isAdmin }: { isAdmin: boolean }) {
                         )}
                       </TableCell>
                       <TableCell className="text-xs">{TYPE_LABEL[i.type] ?? i.type}</TableCell>
-                      <TableCell className="text-xs">{i.technicien}</TableCell>
                       <TableCell>
                         <Badge variant="outline" className={STATUT_STYLE[i.statut]}>
                           {STATUT_LABEL[i.statut] ?? i.statut}
@@ -486,6 +489,14 @@ function InterventionsBoard({ isAdmin }: { isAdmin: boolean }) {
                               <CheckCircle2 className="h-3.5 w-3.5 lg:mr-1" />
                               <span className="hidden lg:inline">Terminer</span>
                             </Button>
+                          )}
+                          {i.statut === StatutIntervention.TERMINEE && (
+                            <FactureButton
+                              size="sm"
+                              className="h-8 px-2"
+                              factures={i.factures}
+                              onFacturer={() => setAFacturer(i)}
+                            />
                           )}
                           {(i.statut === StatutIntervention.TERMINEE ||
                             i.statut === StatutIntervention.ANNULEE) && (
@@ -535,7 +546,27 @@ function InterventionsBoard({ isAdmin }: { isAdmin: boolean }) {
       </Tabs>
 
       <Dialog open={!!detailId} onOpenChange={(o) => !o && setDetailId(null)}>
-        {detailId && <InterventionDetail id={detailId} onClose={() => setDetailId(null)} />}
+        {detailId && (
+          <InterventionDetail
+            id={detailId}
+            onClose={() => setDetailId(null)}
+            onFacturer={(intervention) => {
+              setDetailId(null);
+              setAFacturer(intervention);
+            }}
+          />
+        )}
+      </Dialog>
+
+      <Dialog open={!!aFacturer} onOpenChange={(o) => !o && setAFacturer(null)}>
+        {aFacturer && (
+          <FactureInterventionDialog
+            key={aFacturer.id}
+            interventionId={aFacturer.id}
+            clientNom={aFacturer.clientNom}
+            onClose={() => setAFacturer(null)}
+          />
+        )}
       </Dialog>
 
       <AlertDialog open={!!aAnnuler} onOpenChange={(o) => !o && setAAnnuler(null)}>
@@ -822,7 +853,15 @@ function InterventionsCalendar({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-function InterventionDetail({ id, onClose }: { id: string; onClose: () => void }) {
+function InterventionDetail({
+  id,
+  onClose,
+  onFacturer,
+}: {
+  id: string;
+  onClose: () => void;
+  onFacturer: (intervention: Intervention) => void;
+}) {
   const { intervention: i } = useIntervention(id);
   const { updateIntervention: update } = useInterventionActions();
   const { users } = useUsers();
@@ -1002,6 +1041,13 @@ function InterventionDetail({ id, onClose }: { id: string; onClose: () => void }
           >
             Marquer terminée
           </Button>
+        )}
+        {i.statut === "TERMINEE" && (
+          <FactureButton
+            libelle="Facturer l'intervention"
+            factures={i.factures}
+            onFacturer={() => onFacturer(i)}
+          />
         )}
       </DialogFooter>
     </DialogContent>

@@ -1,4 +1,5 @@
 import type { Client } from "./client.type";
+import type { FactureResume } from "./facture.type";
 import { MotifResiliation, StatutContrat, TypeContrat } from "./enum";
 
 export interface LigneContrat {
@@ -42,6 +43,7 @@ export interface Contrat {
 
   client?: Client;
   lignes?: LigneContrat[];
+  factures?: FactureResume[];
 }
 
 export interface CreateContratDto {
