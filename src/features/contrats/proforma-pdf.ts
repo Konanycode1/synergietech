@@ -247,10 +247,8 @@ export interface DocumentCommercial {
   objet: string;
   client?: Contrat["client"];
   lignes: { designation: string; quantite: number; prixUnitaire: number }[];
-  /** Une condition par ligne. */
-  conditions: string;
-  /** Mention fixe en rouge, au-dessus des notes et de la signature. */
-  mentionRouge?: string;
+  /** Une condition par ligne ; sans condition, le cadre n'est pas imprimé. */
+  conditions?: string;
   notes: string;
 }
 
@@ -324,8 +322,8 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
   // Sous le trait : cadre du titre à gauche, client à droite
   const yBloc = 43;
   const largeurCartouche = 62;
-  const xClient = marge + largeurCartouche + 6;
-  const largeurClient = largeurPage - marge - xClient;
+  const xClient = marge + largeurCartouche + 3;
+  const largeurClient = 88;
 
   const lignesClient: [string, string][] = [
     ["Tél. :", client?.phone || "-"],
@@ -335,11 +333,14 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
   doc.setFontSize(9);
   const largeurValeurClient = largeurClient - 26;
   const valeursClient = lignesClient.map(([, valeur]) =>
-    (doc.splitTextToSize(valeur, largeurValeurClient) as string[]).slice(0, 2),
+    (doc.splitTextToSize(valeur, largeurValeurClient) as string[]).slice(0, 3),
   );
+  doc.setFont("helvetica", "bold");
+  const nomClient = (doc.splitTextToSize(clientName, largeurClient - 8) as string[]).slice(0, 2);
+  const hauteurNom = nomClient.length * 4.3;
   const hauteurClient = Math.max(
     30,
-    15 + valeursClient.reduce((somme, valeur) => somme + valeur.length * 4.3, 0) + 1,
+    10.7 + hauteurNom + valeursClient.reduce((somme, valeur) => somme + valeur.length * 4.3, 0) + 1,
   );
 
   // Cadre du titre
@@ -388,10 +389,9 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
 
   doc.setTextColor(0, 0, 0);
   doc.setFontSize(9);
-  const nomClient: string[] = doc.splitTextToSize(clientName, largeurClient - 8);
-  doc.text(nomClient[0], xClient + 4, yBloc + 11);
+  doc.text(nomClient, xClient + 4, yBloc + 11);
 
-  let yLigneClient = yBloc + 16;
+  let yLigneClient = yBloc + 11.7 + hauteurNom;
   lignesClient.forEach(([libelle], index) => {
     doc.setFont("helvetica", "bold");
     doc.setTextColor(...gris);
@@ -406,15 +406,15 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
   const yObjet = yBloc + hauteurClient + 8;
   doc.setTextColor(...rouge);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(12.5);
+  doc.setFontSize(9.5);
   doc.text("OBJET :", marge, yObjet);
   const xObjet = marge + doc.getTextWidth("OBJET :") + 3;
   doc.setTextColor(0, 0, 0);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(12);
+  doc.setFontSize(9.5);
   const objet: string[] = doc.splitTextToSize(contenu.objet, largeurPage - marge - xObjet);
   doc.text(objet, xObjet, yObjet);
-  const finEntete = yObjet + (objet.length - 1) * 5.5 + 1;
+  const finEntete = yObjet + (objet.length - 1) * 4 + 1;
 
   // Matériel numéroté en premier ; consommables et main d'œuvre en bas, sans numéro
   const materiel = lignes.filter((ligne) => !estLigneAnnexe(ligne.designation));
@@ -510,7 +510,7 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
   y += texteMontant.length * 4;
 
   // Conditions de règlement
-  const conditions = contenu.conditions
+  const conditions = (contenu.conditions ?? "")
     .split("\n")
     .map((ligne) => ligne.trim())
     .filter(Boolean)
@@ -533,17 +533,6 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
     doc.setFont("helvetica", "normal");
     conditions.forEach((ligne, index) => doc.text(ligne, 18, y + 10 + index * 4.5));
     y += hauteurCadre + 4;
-  }
-
-  if (contenu.mentionRouge) {
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(9);
-    const lignesMention: string[] = doc.splitTextToSize(contenu.mentionRouge, largeurContenu);
-    const hauteurMention = lignesMention.length * 4 + 3;
-    reserver(hauteurMention);
-    doc.setTextColor(...rouge);
-    lignesMention.forEach((ligne, index) => doc.text(ligne, marge, y + 3 + index * 4));
-    y += hauteurMention;
   }
 
   // NB à gauche, place de la signature et du cachet de la direction à droite
@@ -578,7 +567,7 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
     doc.setFontSize(8);
     doc.setTextColor(0, 0, 0);
     lignesClause.forEach((ligne, index) =>
-      doc.text(ligne, marge, hautClause + 3 + index * interligneClause),
+      doc.text(ligne, centrePage, hautClause + 3 + index * interligneClause, { align: "center" }),
     );
     drawCompanyFooter(doc, marge, page, totalPages);
   }
