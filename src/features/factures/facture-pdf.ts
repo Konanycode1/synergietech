@@ -4,16 +4,10 @@ import { buildDocumentCommercial } from "@/features/contrats/proforma-pdf";
 import type { Facture } from "@/features/interface/facture.type";
 import { formatDate } from "@/lib/formatters";
 
-/** Imprimée en rouge sur toutes les factures. */
-const MENTION_MONITEUR = "Le moniteur de visualisation à la charge du client";
-
 /** Construit la facture, avec la même mise en page que le proforma. */
 export function buildFactureDoc(facture: Facture) {
-  const conditions = [
-    facture.conditionsPaiement,
-    facture.dateEcheance && `Échéance : ${formatDate(facture.dateEcheance)}`,
-  ];
   const notes = [
+    facture.dateEcheance && `Échéance : ${formatDate(facture.dateEcheance)}`,
     facture.statut === "PAYEE" && `Facture acquittée le ${formatDate(facture.datePaiement)}`,
     facture.contrat?.numero && `Réf. proforma : ${facture.contrat.numero}`,
     facture.intervention &&
@@ -30,8 +24,6 @@ export function buildFactureDoc(facture: Facture) {
     objet: facture.objet || "-",
     client: facture.client,
     lignes: facture.lignes,
-    conditions: conditions.filter(Boolean).join("\n"),
-    mentionRouge: MENTION_MONITEUR,
     notes: notes.filter(Boolean).join("\n"),
   });
 }
