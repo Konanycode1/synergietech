@@ -1,5 +1,5 @@
-import { Ban, CheckCircle2, FileDown, Search, Undo2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Ban, CheckCircle2, FileDown, Search, Undo2, Users } from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 
@@ -43,6 +43,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { getAppSection } from "@/config/navigation";
+import { LigneGroupeClient } from "@/features/clients/components/LigneGroupeClient";
+import {
+  exportRecapFactures,
+  facturesARecapituler,
+  totauxFactures,
+} from "@/features/clients/recapitulatif-pdf";
+import { regrouperParClient } from "@/features/clients/regrouper";
 import { useFactureActions, useFactures } from "@/features/factures/api/use-factures";
 import { exportFacturePDF } from "@/features/factures/facture-pdf";
 import type { Facture, StatutFacture } from "@/features/interface/facture.type";
@@ -53,6 +60,13 @@ const STATUT_LABEL: Record<StatutFacture, string> = {
   EMISE: "Émise",
   PAYEE: "Payée",
   ANNULEE: "Annulée",
+};
+
+/** Dans le filtre, le statut est formulé en règlement : une facture émise n'est pas encore soldée. */
+const FILTRE_LABEL: Record<StatutFacture, string> = {
+  EMISE: "Non soldées",
+  PAYEE: "Soldées",
+  ANNULEE: "Annulées",
 };
 
 const STATUT_STYLE: Record<StatutFacture, string> = {
@@ -73,6 +87,7 @@ export function FacturesPage() {
   const { factures, error, isLoading } = useFactures();
   const [search, setSearch] = useState("");
   const [statut, setStatut] = useState<StatutFacture | "TOUS">("TOUS");
+  const [parClient, setParClient] = useState(false);
   // Le détail suit l'adresse : les devis et les interventions y mènent avec ?open=<id>.
   const [searchParams, setSearchParams] = useSearchParams();
   const ouverte = factures.find((f) => f.id === searchParams.get("open"));
@@ -88,6 +103,11 @@ export function FacturesPage() {
           )),
     );
   }, [factures, search, statut]);
+
+  // Sans regroupement, un seul groupe sans en-tête : le tableau garde le même rendu.
+  const groupes = parClient
+    ? regrouperParClient(filtered, (f) => f.client)
+    : [{ clientId: "", client: undefined, documents: filtered }];
 
   const messageVide = error
     ? getApiErrorMessage(error, "Le chargement des factures a échoué.")
@@ -122,11 +142,19 @@ export function FacturesPage() {
             <SelectItem value="TOUS">Tous les statuts</SelectItem>
             {STATUTS.map((s) => (
               <SelectItem key={s} value={s}>
-                {STATUT_LABEL[s]}
+                {FILTRE_LABEL[s]}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
+        <Button
+          type="button"
+          variant={parClient ? "default" : "outline"}
+          aria-pressed={parClient}
+          onClick={() => setParClient((v) => !v)}
+        >
+          <Users className="mr-1.5 h-4 w-4" /> Regrouper par client
+        </Button>
       </div>
 
       <Card>
@@ -151,32 +179,56 @@ export function FacturesPage() {
                 </TableCell>
               </TableRow>
             )}
-            {filtered.map((f) => (
-              <TableRow
-                key={f.id}
-                className="cursor-pointer"
-                onClick={() => setSearchParams({ open: f.id })}
-              >
-                <TableCell className="whitespace-nowrap font-mono text-xs">{f.numero}</TableCell>
-                <TableCell className="font-medium">{f.client.name}</TableCell>
-                <TableCell className="text-xs">{origine(f)}</TableCell>
-                <TableCell className="text-xs">{formatDate(f.dateEmission)}</TableCell>
-                <TableCell className="text-xs">{formatDate(f.dateEcheance)}</TableCell>
-                <TableCell className="text-right font-mono text-xs">
-                  {formatFCFA(f.montant)}
-                </TableCell>
-                <TableCell>
-                  <Badge variant="outline" className={STATUT_STYLE[f.statut]}>
-                    {STATUT_LABEL[f.statut]}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-right" onClick={(event) => event.stopPropagation()}>
-                  <Button size="sm" variant="outline" onClick={() => exportFacturePDF(f)}>
-                    <FileDown className="mr-1 h-3.5 w-3.5" /> PDF
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
+            {groupes.map(({ clientId, client, documents }) => {
+              const duClient = factures.filter((f) => f.clientId === clientId);
+              return (
+                <Fragment key={clientId}>
+                  {parClient && (
+                    <LigneGroupeClient
+                      client={client}
+                      colSpan={8}
+                      resume={`${documents.length} facture(s) affichée(s) sur ${duClient.length} · reste à payer : ${formatFCFA(totauxFactures(duClient).reste)}`}
+                      onRecapitulatif={
+                        facturesARecapituler(duClient).length > 0
+                          ? () => exportRecapFactures(client, duClient)
+                          : undefined
+                      }
+                    />
+                  )}
+                  {documents.map((f) => (
+                    <TableRow
+                      key={f.id}
+                      className="cursor-pointer"
+                      onClick={() => setSearchParams({ open: f.id })}
+                    >
+                      <TableCell className="whitespace-nowrap font-mono text-xs">
+                        {f.numero}
+                      </TableCell>
+                      <TableCell className="font-medium">{f.client.name}</TableCell>
+                      <TableCell className="text-xs">{origine(f)}</TableCell>
+                      <TableCell className="text-xs">{formatDate(f.dateEmission)}</TableCell>
+                      <TableCell className="text-xs">{formatDate(f.dateEcheance)}</TableCell>
+                      <TableCell className="text-right font-mono text-xs">
+                        {formatFCFA(f.montant)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className={STATUT_STYLE[f.statut]}>
+                          {STATUT_LABEL[f.statut]}
+                        </Badge>
+                      </TableCell>
+                      <TableCell
+                        className="text-right"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <Button size="sm" variant="outline" onClick={() => exportFacturePDF(f)}>
+                          <FileDown className="mr-1 h-3.5 w-3.5" /> PDF
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </Fragment>
+              );
+            })}
           </TableBody>
         </Table>
       </Card>
