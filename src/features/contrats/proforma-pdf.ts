@@ -9,6 +9,8 @@ import type { ServiceType } from "@/types";
 
 /** Textes propres à chaque proforma, modifiables avant l'impression. */
 export interface ProformaOptions {
+  /** Objet libre ; vide, il est déduit du type et du service. */
+  objet: string;
   service: ServiceType | "";
   /** Une condition par ligne. */
   conditions: string;
@@ -16,6 +18,7 @@ export interface ProformaOptions {
 }
 
 export const DEFAULT_PROFORMA_OPTIONS: ProformaOptions = {
+  objet: "",
   service: "",
   conditions: "80% à la commande\n20% à la fin des travaux",
   notes:
@@ -50,10 +53,11 @@ export function loadProformaOptions(contratId: string): ProformaOptions {
  * saisies avant la mise à jour de l'API (gardées dans ce navigateur), puis les valeurs par défaut.
  */
 export function proformaOptionsFromContrat(
-  contrat: Pick<Contrat, "id" | "service" | "conditionsPaiement" | "notes">,
+  contrat: Pick<Contrat, "id" | "objet" | "service" | "conditionsPaiement" | "notes">,
 ): ProformaOptions {
   const local = loadProformaOptions(contrat.id);
   return {
+    objet: contrat.objet ?? local.objet,
     service: (contrat.service as ServiceType | null | undefined) || local.service,
     conditions: contrat.conditionsPaiement ?? local.conditions,
     notes: contrat.notes ?? local.notes,
@@ -236,6 +240,10 @@ const DENSITES_TABLEAU = [
   { fontSize: 7, cellPadding: 0.7 },
 ];
 
+/** Objet imprimé quand aucun objet n'est saisi sur le devis. */
+export const objetParDefaut = (type: string, service: string) =>
+  ["DEVIS", type, service].filter(Boolean).join(" / ");
+
 /** Contenu commun au proforma et à la facture, qui partagent la même mise en page. */
 export interface DocumentCommercial {
   /** Titre du cartouche. */
@@ -254,12 +262,22 @@ export interface DocumentCommercial {
 
 /** Construit le document sans l'enregistrer. */
 export function buildDocumentCommercial(contenu: DocumentCommercial) {
-  let doc = renderDocument(contenu, DENSITES_TABLEAU[0]);
-  for (const densite of DENSITES_TABLEAU.slice(1)) {
-    if (doc.getNumberOfPages() === 1) break;
-    doc = renderDocument(contenu, densite);
+  let densite = DENSITES_TABLEAU[0];
+  let rendu = renderDocument(contenu, densite);
+  for (const suivante of DENSITES_TABLEAU.slice(1)) {
+    if (rendu.doc.getNumberOfPages() === 1) break;
+    densite = suivante;
+    rendu = renderDocument(contenu, densite);
   }
-  return doc;
+  if (rendu.doc.getNumberOfPages() > 1) return rendu.doc;
+
+  // Peu de désignations : des lignes vides descendent le total et la signature en bas de page.
+  const vides = Math.floor(rendu.espaceLibre / rendu.hauteurLigne);
+  for (let nombre = vides; nombre > 0; nombre -= 1) {
+    const { doc } = renderDocument(contenu, densite, nombre);
+    if (doc.getNumberOfPages() === 1) return doc;
+  }
+  return rendu.doc;
 }
 
 export function buildProformaDoc(contrat: Contrat, options: ProformaOptions, numero?: string) {
@@ -268,7 +286,7 @@ export function buildProformaDoc(contrat: Contrat, options: ProformaOptions, num
     designation: "FACTURE PROFORMA",
     numero: numero ?? contrat.id.slice(0, 8).toUpperCase(),
     date: formatDate(contrat.dateSignature || new Date().toISOString()),
-    objet: `DEVIS / ${contrat.type}${options.service ? ` / ${options.service}` : ""}`,
+    objet: options.objet.trim() || objetParDefaut(contrat.type, options.service),
     client: contrat.client,
     lignes: contrat.lignes ?? [],
     conditions: options.conditions,
@@ -276,7 +294,38 @@ export function buildProformaDoc(contrat: Contrat, options: ProformaOptions, num
   });
 }
 
-function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_TABLEAU)[number]) {
+/** En-tête de la société, commun aux devis, factures et récapitulatifs. */
+export function dessinerEntete(doc: jsPDF, marge: number) {
+  const rouge: [number, number, number] = [200, 16, 16];
+  const gris: [number, number, number] = [70, 70, 70];
+  const largeurPage = doc.internal.pageSize.getWidth();
+
+  // En-tête centré, sans logo : raison sociale puis activité (jamais plus grande que STS SARL)
+  const centrePage = largeurPage / 2;
+  doc.setTextColor(...rouge);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(22);
+  doc.text("STS SARL", centrePage, 19, { align: "center" });
+
+  // Activité : plus grande et légèrement espacée, mais toujours plus petite que STS SARL
+  const activite = "Sécurité électronique, informatique et services";
+  const espacement = 0.35;
+  doc.setTextColor(...gris);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(16);
+  const largeurActivite = doc.getTextWidth(activite) + espacement * (activite.length - 1);
+  doc.text(activite, centrePage - largeurActivite / 2, 29.5, { charSpace: espacement });
+
+  doc.setDrawColor(...rouge);
+  doc.setLineWidth(0.7);
+  doc.line(marge, 39, largeurPage - marge, 39);
+}
+
+function renderDocument(
+  contenu: DocumentCommercial,
+  densite: (typeof DENSITES_TABLEAU)[number],
+  lignesVides = 0,
+) {
   const { client, lignes } = contenu;
   const clientName = nomDuClient(client) || "-";
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
@@ -299,25 +348,8 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
 
   const total = lignes.reduce((somme, ligne) => somme + ligne.quantite * ligne.prixUnitaire, 0);
 
-  // En-tête centré, sans logo : raison sociale puis activité (jamais plus grande que STS SARL)
+  dessinerEntete(doc, marge);
   const centrePage = largeurPage / 2;
-  doc.setTextColor(...rouge);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(22);
-  doc.text("STS SARL", centrePage, 19, { align: "center" });
-
-  // Activité : plus grande et légèrement espacée, mais toujours plus petite que STS SARL
-  const activite = "Sécurité électronique, informatique et services";
-  const espacement = 0.35;
-  doc.setTextColor(...gris);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(16);
-  const largeurActivite = doc.getTextWidth(activite) + espacement * (activite.length - 1);
-  doc.text(activite, centrePage - largeurActivite / 2, 29.5, { charSpace: espacement });
-
-  doc.setDrawColor(...rouge);
-  doc.setLineWidth(0.7);
-  doc.line(marge, 39, largeurPage - marge, 39);
 
   // Sous le trait : cadre du titre à gauche, client à droite
   const yBloc = 43;
@@ -442,6 +474,7 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
     body: [
       ...materiel.map((ligne, index) => versLigne(ligne, String(index + 1), "U")),
       ...annexes.map((ligne) => versLigne(ligne, "", "Ff")),
+      ...Array.from({ length: lignesVides }, () => ["", "", "", "", "", ""]),
     ],
     foot: [["", "", "", "", "TOTAL TTC", formatFCFA(total)]],
     showFoot: "lastPage",
@@ -476,7 +509,11 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
     },
     didParseCell: (data) => {
       // Lignes annexes en italique sur fond légèrement grisé
-      if (data.section === "body" && data.row.index >= materiel.length) {
+      if (
+        data.section === "body" &&
+        data.row.index >= materiel.length &&
+        data.row.index < lignes.length
+      ) {
         data.cell.styles.fontStyle = "italic";
         data.cell.styles.fillColor = [250, 250, 250];
       }
@@ -546,7 +583,9 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
     .flatMap((ligne) =>
       ligne.trim() ? (doc.splitTextToSize(ligne.trim(), largeurNotes) as string[]) : [""],
     );
-  reserver(Math.max(lignesNotes.length * 4.5, 30));
+  const hauteurSignature = Math.max(lignesNotes.length * 4.5, 30);
+  reserver(hauteurSignature);
+  const espaceLibre = basContenu - (y + hauteurSignature);
 
   doc.setTextColor(0, 0, 0);
   lignesNotes.forEach((ligne, index) => doc.text(ligne, marge, y + 3 + index * 4.5));
@@ -572,7 +611,11 @@ function renderDocument(contenu: DocumentCommercial, densite: (typeof DENSITES_T
     drawCompanyFooter(doc, marge, page, totalPages);
   }
 
-  return doc;
+  // Hauteur d'une ligne de tableau d'une seule ligne de texte (points convertis en mm)
+  const hauteurLigne =
+    (densite.fontSize * doc.getLineHeightFactor()) / doc.internal.scaleFactor +
+    densite.cellPadding * 2;
+  return { doc, espaceLibre, hauteurLigne };
 }
 
 export function exportProformaPDF(contrat: Contrat, options: ProformaOptions, numero?: string) {

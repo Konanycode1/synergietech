@@ -32,6 +32,7 @@ export interface Contrat {
   numero?: string | null;
 
   /** Options du proforma, enregistrées en base. */
+  objet?: string | null;
   service?: string | null;
   conditionsPaiement?: string | null;
   notes?: string | null;
@@ -57,6 +58,7 @@ export interface CreateContratDto {
   dateEcheance?: string;
   dureeMois?: number;
 
+  objet?: string;
   service?: string;
   conditionsPaiement?: string;
   notes?: string;

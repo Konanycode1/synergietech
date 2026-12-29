@@ -68,7 +68,7 @@ export function FactureDevisDialog({
       titre="Convertir le devis en facture"
       description={`${contrat.numero ?? "Devis"} · ${contrat.client?.name ?? ""} · ${lignes.length} ligne(s). La facture ne changera plus, même si le devis est modifié.`}
       initial={{
-        objet: [contrat.type, options.service].filter(Boolean).join(" / "),
+        objet: options.objet || [contrat.type, options.service].filter(Boolean).join(" / "),
         dateEcheance: "",
         conditions: options.conditions,
         notes: NOTES_PAR_DEFAUT,
