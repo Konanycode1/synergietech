@@ -7,6 +7,7 @@ import {
   PlayCircle,
   Plus,
   RefreshCw,
+  Search,
   Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -15,7 +16,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
@@ -47,7 +56,9 @@ const STATUT_STYLE: Record<InterventionStatut, string> = {
   ANNULEE: "bg-muted text-muted-foreground",
 };
 
-type Filtre = "a_faire" | "terminees";
+type Filtre = "a_faire" | "historique";
+
+const TOUS_LES_MOIS = "tous";
 
 const startOfDay = (date: Date) => {
   const d = new Date(date);
@@ -72,6 +83,16 @@ function dayLabel(iso: string) {
 const formatHeure = (iso: string) =>
   new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
+const moisLabel = (iso: string) =>
+  new Date(iso).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+
+/** Minuscules sans accents, pour que « depannage » trouve « Dépannage ». */
+const normaliser = (texte: string) =>
+  texte
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
 const isOpen = (i: Intervention) => i.statut === "PLANIFIEE" || i.statut === "EN_COURS";
 
 /** Vue terrain du technicien : pensée pour le téléphone, utilisable aussi sur desktop. */
@@ -80,6 +101,8 @@ export function TechnicienInterventions() {
   const userId = useAuth((state) => state.userId || state.user?.id);
   const userName = useAuth((state) => state.user?.name || state.userName);
   const [filtre, setFiltre] = useState<Filtre>("a_faire");
+  const [recherche, setRecherche] = useState("");
+  const [mois, setMois] = useState(TOUS_LES_MOIS);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -93,7 +116,7 @@ export function TechnicienInterventions() {
     () => mine.filter(isOpen).sort((a, b) => +new Date(a.dateHeure) - +new Date(b.dateHeure)),
     [mine],
   );
-  const terminees = useMemo(
+  const historique = useMemo(
     () =>
       mine
         .filter((i) => !isOpen(i))
@@ -103,15 +126,32 @@ export function TechnicienInterventions() {
   const aujourdhui = aFaire.filter((i) => dayLabel(i.dateHeure) === "Aujourd'hui").length;
   const enCours = aFaire.find((i) => i.statut === "EN_COURS");
 
+  // Du plus récent au plus ancien, comme l'historique.
+  const moisDisponibles = useMemo(
+    () => [...new Set(historique.map((i) => moisLabel(i.dateHeure)))],
+    [historique],
+  );
+  const historiqueFiltre = useMemo(() => {
+    const q = normaliser(recherche.trim());
+    return historique.filter(
+      (i) =>
+        (mois === TOUS_LES_MOIS || moisLabel(i.dateHeure) === mois) &&
+        (!q ||
+          [i.clientNom, i.clientEntreprise, TYPE_LABEL[i.type], i.description, i.rapport].some(
+            (v) => v && normaliser(v).includes(q),
+          )),
+    );
+  }, [historique, mois, recherche]);
+
   const groupes = useMemo(() => {
-    const list = filtre === "a_faire" ? aFaire : terminees;
+    const list = filtre === "a_faire" ? aFaire : historiqueFiltre;
     const map = new Map<string, Intervention[]>();
     list.forEach((i) => {
-      const key = filtre === "a_faire" ? dayLabel(i.dateHeure) : "Historique";
+      const key = filtre === "a_faire" ? dayLabel(i.dateHeure) : moisLabel(i.dateHeure);
       map.set(key, [...(map.get(key) ?? []), i]);
     });
     return [...map.entries()];
-  }, [aFaire, filtre, terminees]);
+  }, [aFaire, filtre, historiqueFiltre]);
 
   const detail = mine.find((i) => i.id === detailId) ?? null;
 
@@ -166,7 +206,7 @@ export function TechnicienInterventions() {
         {(
           [
             ["a_faire", `À faire (${aFaire.length})`],
-            ["terminees", `Terminées (${terminees.length})`],
+            ["historique", `Historique (${historique.length})`],
           ] as const
         ).map(([value, label]) => (
           <button
@@ -182,6 +222,34 @@ export function TechnicienInterventions() {
         ))}
       </div>
 
+      {filtre === "historique" && historique.length > 0 && (
+        <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={recherche}
+              onChange={(event) => setRecherche(event.target.value)}
+              placeholder="Client, type, rapport…"
+              aria-label="Rechercher dans l'historique"
+              className="pl-9"
+            />
+          </div>
+          <Select value={mois} onValueChange={setMois}>
+            <SelectTrigger className="sm:w-48" aria-label="Mois">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={TOUS_LES_MOIS}>Tous les mois</SelectItem>
+              {moisDisponibles.map((m) => (
+                <SelectItem key={m} value={m}>
+                  {m}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
       {isLoading && (
         <div className="space-y-2">
           {Array.from({ length: 3 }, (_, i) => (
@@ -193,7 +261,11 @@ export function TechnicienInterventions() {
       {!isLoading && groupes.length === 0 && (
         <div className="py-16 text-center text-sm text-muted-foreground">
           <ClipboardCheck className="mx-auto mb-2 h-10 w-10 opacity-40" />
-          {filtre === "a_faire" ? "Rien à faire pour le moment" : "Aucune intervention terminée"}
+          {filtre === "a_faire"
+            ? "Rien à faire pour le moment"
+            : historique.length > 0
+              ? "Aucune intervention ne correspond à la recherche"
+              : "Aucune intervention dans l'historique"}
           {filtre === "a_faire" && (
             <div className="mt-4">
               <Button variant="outline" onClick={() => setCreating(true)}>
@@ -214,13 +286,14 @@ export function TechnicienInterventions() {
               )}
             >
               {label}
+              {filtre === "historique" && ` (${items.length})`}
             </h2>
             <div className="space-y-2">
               {items.map((i) => (
                 <InterventionCard
                   key={i.id}
                   intervention={i}
-                  showDate={filtre === "terminees" || label === "En retard"}
+                  showDate={filtre === "historique" || label === "En retard"}
                   onOpen={() => setDetailId(i.id)}
                 />
               ))}
