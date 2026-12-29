@@ -32,6 +32,7 @@ import {
   LIGNES_ANNEXES_PAR_DEFAUT,
   formatClientReference,
   numeroProforma,
+  objetParDefaut,
   proformaOptionsFromContrat,
   type ProformaOptions,
 } from "@/features/contrats/proforma-pdf";
@@ -95,6 +96,7 @@ const contratFormSchema = z.object({
     (value) => TYPES.includes(value as ContratType),
     "Type de contrat invalide",
   ),
+  objet: z.string().trim().max(300, "L'objet est limité à 300 caractères"),
   service: z.custom<ServiceType>(
     (value) => SERVICES.includes(value as ServiceType),
     "Service invalide",
@@ -203,6 +205,7 @@ export function ContratsPage() {
       c.type,
       c.statut,
       proformaOptionsFromContrat(c).service,
+      c.objet,
       String(c.montant),
     ]
       .filter(Boolean)
@@ -502,6 +505,7 @@ function ContratDetail({
   const enregistrerProforma = async (options = proforma) => {
     if (!contrat || !options) return true;
     const patch: Partial<Contrat> = {};
+    if (options.objet.trim() !== (contrat.objet ?? "")) patch.objet = options.objet.trim();
     if (options.service !== (contrat.service ?? "")) patch.service = options.service || null;
     if (options.conditions !== (contrat.conditionsPaiement ?? ""))
       patch.conditionsPaiement = options.conditions;
@@ -725,6 +729,17 @@ function ContratDetail({
       <div className="space-y-3 rounded-lg border p-4">
         <div className="text-sm font-medium">Impression du proforma</div>
         <div>
+          <Label htmlFor="proforma-objet">Objet (facultatif)</Label>
+          <Input
+            id="proforma-objet"
+            maxLength={300}
+            value={proforma.objet}
+            placeholder={objetParDefaut(contrat.type, proforma.service)}
+            onChange={(e) => updateProforma({ objet: e.target.value })}
+            onBlur={() => void enregistrerProforma()}
+          />
+        </div>
+        <div>
           <Label>Service</Label>
           <Select
             value={proforma.service}
@@ -843,6 +858,7 @@ function ContratDetail({
           <FactureDevisDialog
             contrat={{
               ...contratWithClient,
+              objet: proforma.objet.trim(),
               service: proforma.service || null,
               conditionsPaiement: proforma.conditions,
               notes: proforma.notes,
@@ -884,6 +900,7 @@ function NewContratDialog({ onClose }: { onClose: () => void }) {
     defaultValues: {
      clientId : "",
      type: TypeContrat.INSTALLATION_PONCTUELLE,
+      objet: "",
       service: "VIDÉOSURVEILLANCE",
       dureeMois: 12,
       statut: StatutContrat.BROUILLON,
@@ -954,6 +971,7 @@ function NewContratDialog({ onClose }: { onClose: () => void }) {
   dateSignature: now.toISOString(),
   dateEcheance: echeance.toISOString(),
   dureeMois: values.dureeMois,
+  objet: values.objet || undefined,
   service: values.service,
   conditionsPaiement: DEFAULT_PROFORMA_OPTIONS.conditions,
   notes: DEFAULT_PROFORMA_OPTIONS.notes,
@@ -1009,6 +1027,22 @@ function NewContratDialog({ onClose }: { onClose: () => void }) {
   )}
 />
             <FieldError message={errors.clientId?.message} />
+          </div>
+          <div className="col-span-2">
+            <Label htmlFor="devis-objet">Objet (facultatif)</Label>
+            <Controller
+              name="objet"
+              control={control}
+              render={({ field }) => (
+                <Input
+                  {...field}
+                  id="devis-objet"
+                  placeholder={objetParDefaut(watch("type"), watch("service"))}
+                  aria-invalid={!!errors.objet}
+                />
+              )}
+            />
+            <FieldError message={errors.objet?.message} />
           </div>
           <div>
             <Label>Type</Label>

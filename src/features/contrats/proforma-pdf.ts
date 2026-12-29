@@ -9,6 +9,8 @@ import type { ServiceType } from "@/types";
 
 /** Textes propres à chaque proforma, modifiables avant l'impression. */
 export interface ProformaOptions {
+  /** Objet libre ; vide, il est déduit du type et du service. */
+  objet: string;
   service: ServiceType | "";
   /** Une condition par ligne. */
   conditions: string;
@@ -16,6 +18,7 @@ export interface ProformaOptions {
 }
 
 export const DEFAULT_PROFORMA_OPTIONS: ProformaOptions = {
+  objet: "",
   service: "",
   conditions: "80% à la commande\n20% à la fin des travaux",
   notes:
@@ -50,10 +53,11 @@ export function loadProformaOptions(contratId: string): ProformaOptions {
  * saisies avant la mise à jour de l'API (gardées dans ce navigateur), puis les valeurs par défaut.
  */
 export function proformaOptionsFromContrat(
-  contrat: Pick<Contrat, "id" | "service" | "conditionsPaiement" | "notes">,
+  contrat: Pick<Contrat, "id" | "objet" | "service" | "conditionsPaiement" | "notes">,
 ): ProformaOptions {
   const local = loadProformaOptions(contrat.id);
   return {
+    objet: contrat.objet ?? local.objet,
     service: (contrat.service as ServiceType | null | undefined) || local.service,
     conditions: contrat.conditionsPaiement ?? local.conditions,
     notes: contrat.notes ?? local.notes,
@@ -236,6 +240,10 @@ const DENSITES_TABLEAU = [
   { fontSize: 7, cellPadding: 0.7 },
 ];
 
+/** Objet imprimé quand aucun objet n'est saisi sur le devis. */
+export const objetParDefaut = (type: string, service: string) =>
+  ["DEVIS", type, service].filter(Boolean).join(" / ");
+
 /** Contenu commun au proforma et à la facture, qui partagent la même mise en page. */
 export interface DocumentCommercial {
   /** Titre du cartouche. */
@@ -278,7 +286,7 @@ export function buildProformaDoc(contrat: Contrat, options: ProformaOptions, num
     designation: "FACTURE PROFORMA",
     numero: numero ?? contrat.id.slice(0, 8).toUpperCase(),
     date: formatDate(contrat.dateSignature || new Date().toISOString()),
-    objet: `DEVIS / ${contrat.type}${options.service ? ` / ${options.service}` : ""}`,
+    objet: options.objet.trim() || objetParDefaut(contrat.type, options.service),
     client: contrat.client,
     lignes: contrat.lignes ?? [],
     conditions: options.conditions,
