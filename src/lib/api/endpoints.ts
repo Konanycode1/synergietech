@@ -23,6 +23,7 @@ export const apiEndpoints = {
   factureIntervention: (id: string) => `${api}interventions/${id}/facture`,
   propositionFacture: (id: string) => `${api}interventions/${id}/facture/proposition`,
   interventions: `${api}interventions`,
+  historiqueInterventions: `${api}interventions/historique`,
   intervention: (id: string) => `${api}interventions/${id}`,
   addIntervention: `${api}interventions`,
   updateIntervention: (id: string) => `${api}interventions/${id}`,

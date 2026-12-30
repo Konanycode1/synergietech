@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Coins,
   Eye,
+  History,
   List,
   Play,
   Plus,
@@ -37,8 +38,12 @@ import { FactureInterventionDialog } from "@/features/factures/components/Factur
 import { FieldError } from "@/components/PhoneField";
 import { getAppSection } from "@/config/navigation";
 import { ComptaInterventions } from "@/features/interventions/components/ComptaInterventions";
+import {
+  EtapesIntervention,
+  HistoriqueInterventions,
+} from "@/features/interventions/components/HistoriqueInterventions";
 import { TechnicienInterventions } from "@/features/interventions/components/TechnicienInterventions";
-import { STATUT_LABEL, TYPE_LABEL } from "@/features/interventions/labels";
+import { STATUT_LABEL, STATUT_STYLE, TYPE_LABEL } from "@/features/interventions/labels";
 import { getApiErrorMessage } from "@/lib/api/client";
 import { formatDate, formatDateTime, formatFCFA } from "@/lib/formatters";
 import { numeroProforma } from "@/features/contrats/proforma-pdf";
@@ -139,13 +144,6 @@ const interventionFormSchema = z.object({
 //   description: z.string().trim().max(1000, "La description est trop longue"),
 // });
 type InterventionFormValues = z.infer<typeof interventionFormSchema>;
-
-const STATUT_STYLE: Record<StatutIntervention, string> = {
-  PLANIFIEE: "bg-chart-1/15 text-chart-1 border-chart-1/30",
-  EN_COURS: "bg-warning/15 text-warning border-warning/30",
-  TERMINEE: "bg-success/15 text-success border-success/30",
-  ANNULEE: "bg-muted text-muted-foreground",
-};
 
 export function InterventionsPage() {
   const { pathname } = useLocation();
@@ -308,6 +306,11 @@ function InterventionsBoard({ isAdmin }: { isAdmin: boolean }) {
           <TabsTrigger value="cal">
             <CalendarDays className="h-4 w-4 mr-1.5" /> Calendrier
           </TabsTrigger>
+          {isAdmin && (
+            <TabsTrigger value="historique">
+              <History className="h-4 w-4 mr-1.5" /> Historique
+            </TabsTrigger>
+          )}
           {showCompta && (
             <TabsTrigger value="compta">
               <Coins className="h-4 w-4 mr-1.5" /> Compta
@@ -539,6 +542,12 @@ function InterventionsBoard({ isAdmin }: { isAdmin: boolean }) {
           <InterventionsCalendar onOpen={setDetailId} />
         </TabsContent>
 
+        {isAdmin && (
+          <TabsContent value="historique">
+            <HistoriqueInterventions onOpen={setDetailId} />
+          </TabsContent>
+        )}
+
         {showCompta && (
           <TabsContent value="compta">
             <ComptaInterventions />
@@ -550,6 +559,7 @@ function InterventionsBoard({ isAdmin }: { isAdmin: boolean }) {
         {detailId && (
           <InterventionDetail
             id={detailId}
+            isAdmin={isAdmin}
             onClose={() => setDetailId(null)}
             onFacturer={(intervention) => {
               setDetailId(null);
@@ -856,10 +866,12 @@ function InterventionsCalendar({ onOpen }: { onOpen: (id: string) => void }) {
 
 function InterventionDetail({
   id,
+  isAdmin,
   onClose,
   onFacturer,
 }: {
   id: string;
+  isAdmin: boolean;
   onClose: () => void;
   onFacturer: (intervention: Intervention) => void;
 }) {
@@ -1015,6 +1027,8 @@ function InterventionDetail({
           Matériel remplacé
         </label>
       </div>
+
+      {isAdmin && <EtapesIntervention interventionId={id} />}
 
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>

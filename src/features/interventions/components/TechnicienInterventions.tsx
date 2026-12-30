@@ -41,20 +41,13 @@ import {
   useInterventions,
 } from "@/features/interventions/api/use-interventions";
 import { NouvelleInterventionTechnicien } from "@/features/interventions/components/NouvelleInterventionTechnicien";
-import { STATUT_LABEL, TYPE_LABEL } from "@/features/interventions/labels";
+import { STATUT_LABEL, STATUT_STYLE, TYPE_LABEL } from "@/features/interventions/labels";
 import { useArticles } from "@/features/stock/api/use-stock";
 import { MouvementDialog } from "@/features/stock/components/MouvementDialog";
 import useAuth from "@/hooks/authUser";
 import { getApiErrorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
-import type { Intervention, InterventionStatut } from "@/types";
-
-const STATUT_STYLE: Record<InterventionStatut, string> = {
-  PLANIFIEE: "bg-chart-1/15 text-chart-1 border-chart-1/30",
-  EN_COURS: "bg-warning/15 text-warning border-warning/30",
-  TERMINEE: "bg-success/15 text-success border-success/30",
-  ANNULEE: "bg-muted text-muted-foreground",
-};
+import type { Intervention } from "@/types";
 
 type Filtre = "a_faire" | "historique";
 
