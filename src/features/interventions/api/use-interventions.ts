@@ -11,6 +11,7 @@ import type {
   ApiInterventionWithRelations,
   CreateInterventionDto,
   EndInterventionDto,
+  HistoriqueIntervention,
   UpdateInterventionDto,
 } from "@/features/interface/intervention.type";
 
@@ -78,12 +79,23 @@ export function useIntervention(id?: string) {
   };
 }
 
+/** Journal de toutes les interventions, réservé à l'administration (le plus récent en premier). */
+export function useHistoriqueInterventions() {
+  const { data, error, isLoading } = useSWR<ListResponse<HistoriqueIntervention>>(
+    apiEndpoints.historiqueInterventions,
+    apiRequest,
+  );
+
+  return { historique: extractList(data), error, isLoading };
+}
+
 export function useInterventionActions() {
   const { mutate } = useSWRConfig();
 
   const refresh = (id?: string) =>
     Promise.all([
       mutate(apiEndpoints.interventions),
+      mutate(apiEndpoints.historiqueInterventions),
       id ? mutate(apiEndpoints.intervention(id)) : Promise.resolve(),
     ]);
 
