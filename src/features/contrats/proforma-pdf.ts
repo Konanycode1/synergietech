@@ -3,6 +3,7 @@ import autoTable from "jspdf-autotable";
 
 import { nomClient as nomDuClient } from "@/features/clients/nom";
 import { drawCompanyFooter } from "@/features/contrats/maintenance-contract-pdf";
+import { chargerCachet } from "@/features/factures/cachet";
 import type { Contrat } from "@/features/interface/contrats.type";
 import { formatDate, formatFCFA } from "@/lib/formatters";
 import type { ServiceType } from "@/types";
@@ -282,7 +283,12 @@ export function buildDocumentCommercial(contenu: DocumentCommercial) {
   return rendu.doc;
 }
 
-export function buildProformaDoc(contrat: Contrat, options: ProformaOptions, numero?: string) {
+export function buildProformaDoc(
+  contrat: Contrat,
+  options: ProformaOptions,
+  numero?: string,
+  cachet?: string,
+) {
   return buildDocumentCommercial({
     titre: "FACTURE PROFORMA",
     designation: "FACTURE PROFORMA",
@@ -293,6 +299,7 @@ export function buildProformaDoc(contrat: Contrat, options: ProformaOptions, num
     lignes: contrat.lignes ?? [],
     conditions: options.conditions,
     notes: options.notes,
+    cachet,
   });
 }
 
@@ -635,12 +642,20 @@ function renderDocument(
   return { doc, espaceLibre, hauteurLigne };
 }
 
-export function exportProformaPDF(contrat: Contrat, options: ProformaOptions, numero?: string) {
+export async function exportProformaPDF(
+  contrat: Contrat,
+  options: ProformaOptions,
+  numero: string | undefined,
+  avecCachet: boolean,
+) {
   try {
+    const cachet = avecCachet ? await chargerCachet() : undefined;
     const clientName = nomDuClient(contrat.client);
     const nomClient = (clientName || contrat.id).replace(/[\\/:*?"<>|]/g, "-").trim();
     const prefixe = numero ? `proforma-${numero}` : "proforma";
-    buildProformaDoc(contrat, options, numero).save(`${prefixe}-${nomClient || contrat.id}.pdf`);
+    buildProformaDoc(contrat, options, numero, cachet).save(
+      `${prefixe}-${nomClient || contrat.id}.pdf`,
+    );
   } catch (error) {
     console.error("Erreur lors de l'export PDF :", error);
     alert(
