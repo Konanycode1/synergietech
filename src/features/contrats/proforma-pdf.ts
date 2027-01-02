@@ -5,7 +5,20 @@ import { nomClient as nomDuClient } from "@/features/clients/nom";
 import { drawCompanyFooter } from "@/features/contrats/maintenance-contract-pdf";
 import { chargerCachet } from "@/features/factures/cachet";
 import type { Contrat } from "@/features/interface/contrats.type";
-import { formatDate, formatFCFA } from "@/lib/formatters";
+import {
+  BLEU,
+  BLEU_CLAIR,
+  COLONNES,
+  dessinerDirection,
+  dessinerHaut,
+  dessinerTotal,
+  hauteurTotal,
+  nombre,
+  NOIR,
+  ROUGE,
+  TITRES_COLONNES,
+  TRAIT,
+} from "@/features/contrats/style-document";
 import type { ServiceType } from "@/types";
 
 /** Textes propres à chaque proforma, modifiables avant l'impression. */
@@ -158,7 +171,9 @@ function nombreEnLettres(nombre: number): string {
     const milliers = Math.floor(nombre / 1000);
     const reste = nombre % 1000;
 
-    let texte = milliers === 1 ? "mille" : `${nombreEnLettres(milliers)} mille`;
+    // « vingt » est invariable devant « mille » : quatre-vingt mille
+    let texte =
+      milliers === 1 ? "mille" : `${nombreEnLettres(milliers).replace(/vingts$/, "vingt")} mille`;
 
     if (reste > 0) {
       texte += ` ${nombreEnLettres(reste)}`;
@@ -247,8 +262,10 @@ export const objetParDefaut = (type: string, service: string) =>
 
 /** Contenu commun au proforma et à la facture, qui partagent la même mise en page. */
 export interface DocumentCommercial {
-  /** Titre du cartouche. */
-  titre: string;
+  /** Titre de la case du numéro : « PROFORMA N° » ou « FACTURE N° ». */
+  libelleNumero: string;
+  /** Mention imprimée en grand en haut du document, par exemple « FACTURE ANNULÉE ». */
+  mention?: string;
   /** « Arrêtée la présente … à la somme de ». */
   designation: string;
   numero: string;
@@ -290,10 +307,10 @@ export function buildProformaDoc(
   cachet?: string,
 ) {
   return buildDocumentCommercial({
-    titre: "FACTURE PROFORMA",
+    libelleNumero: "PROFORMA N°",
     designation: "FACTURE PROFORMA",
     numero: numero ?? contrat.id.slice(0, 8).toUpperCase(),
-    date: formatDate(contrat.dateSignature || new Date().toISOString()),
+    date: new Date(contrat.dateSignature || Date.now()).toLocaleDateString("fr-FR"),
     objet: options.objet.trim() || objetParDefaut(contrat.type, options.service),
     client: contrat.client,
     lignes: contrat.lignes ?? [],
@@ -303,31 +320,17 @@ export function buildProformaDoc(
   });
 }
 
-/** En-tête de la société, commun aux devis, factures et récapitulatifs. */
-export function dessinerEntete(doc: jsPDF, marge: number) {
-  const rouge: [number, number, number] = [200, 16, 16];
-  const gris: [number, number, number] = [70, 70, 70];
-  const largeurPage = doc.internal.pageSize.getWidth();
-
-  // En-tête centré, sans logo : raison sociale puis activité (jamais plus grande que STS SARL)
-  const centrePage = largeurPage / 2;
-  doc.setTextColor(...rouge);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(22);
-  doc.text("STS SARL", centrePage, 19, { align: "center" });
-
-  // Activité : plus grande et légèrement espacée, mais toujours plus petite que STS SARL
-  const activite = "Sécurité électronique, informatique et services";
-  const espacement = 0.35;
-  doc.setTextColor(...gris);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(16);
-  const largeurActivite = doc.getTextWidth(activite) + espacement * (activite.length - 1);
-  doc.text(activite, centrePage - largeurActivite / 2, 29.5, { charSpace: espacement });
-
-  doc.setDrawColor(...rouge);
-  doc.setLineWidth(0.7);
-  doc.line(marge, 39, largeurPage - marge, 39);
+/** Matériel numéroté en premier ; consommables puis main d'œuvre en bas, sans numéro. */
+function separerAnnexes(lignes: DocumentCommercial["lignes"]) {
+  return {
+    materiel: lignes.filter((ligne) => !estLigneAnnexe(ligne.designation)),
+    annexes: lignes
+      .filter((ligne) => estLigneAnnexe(ligne.designation))
+      .sort(
+        (a, b) =>
+          Number(/consommable/i.test(b.designation)) - Number(/consommable/i.test(a.designation)),
+      ),
+  };
 }
 
 const LARGEUR_CACHET = 46;
@@ -338,209 +341,83 @@ export function dessinerCachet(doc: jsPDF, cachet: string, centre: number, y: nu
   doc.addImage(cachet, "PNG", centre - LARGEUR_CACHET / 2, y, LARGEUR_CACHET, HAUTEUR_CACHET);
 }
 
+/** Proforma et facture, au style des documents papier de STS. */
 function renderDocument(
   contenu: DocumentCommercial,
   densite: (typeof DENSITES_TABLEAU)[number],
   lignesVides = 0,
 ) {
-  const { client, lignes } = contenu;
-  const clientName = nomDuClient(client) || "-";
+  const { lignes } = contenu;
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-
-  const rouge: [number, number, number] = [200, 16, 16];
-  const gris: [number, number, number] = [70, 70, 70];
-
+  const marge = 14;
+  const margeHautSuite = 16;
   const largeurPage = doc.internal.pageSize.getWidth();
   const hauteurPage = doc.internal.pageSize.getHeight();
-  const marge = 14;
   const largeurContenu = largeurPage - marge * 2;
-  const margeHautSuite = 16;
-  // Le pied de page occupe les 24 derniers millimètres, la clause est juste au-dessus.
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  const lignesClause: string[] = doc.splitTextToSize(CLAUSE_RESERVE_PROPRIETE, largeurContenu);
-  const interligneClause = 3.6;
-  const hautClause = hauteurPage - 26 - lignesClause.length * interligneClause;
+
+  // La clause tient juste au-dessus du pied de page (24 derniers millimètres)
+  const policeClause = () => {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(6.6);
+  };
+  policeClause();
+  const clause: string[] = doc.splitTextToSize(CLAUSE_RESERVE_PROPRIETE, largeurContenu);
+  const hautClause = hauteurPage - 25 - clause.length * 3.2;
   const basContenu = hautClause - 3;
 
-  const total = lignes.reduce((somme, ligne) => somme + ligne.quantite * ligne.prixUnitaire, 0);
-
-  dessinerEntete(doc, marge);
-  const centrePage = largeurPage / 2;
-
-  // Sous le trait : cadre du titre à gauche, client à droite
-  const yBloc = 43;
-  const largeurCartouche = 62;
-  const xClient = marge + largeurCartouche + 3;
-  const largeurClient = 88;
-
-  const lignesClient: [string, string][] = [
-    ["Tél. :", client?.phone || "-"],
-    ["Adresse :", client?.address || "-"],
-    ["Email :", client?.email || "-"],
-  ];
-  doc.setFontSize(9);
-  const largeurValeurClient = largeurClient - 26;
-  const valeursClient = lignesClient.map(([, valeur]) =>
-    (doc.splitTextToSize(valeur, largeurValeurClient) as string[]).slice(0, 3),
-  );
-  doc.setFont("helvetica", "bold");
-  const nomClient = (doc.splitTextToSize(clientName, largeurClient - 8) as string[]).slice(0, 2);
-  const hauteurNom = nomClient.length * 4.3;
-  const hauteurClient = Math.max(
-    30,
-    10.7 + hauteurNom + valeursClient.reduce((somme, valeur) => somme + valeur.length * 4.3, 0) + 1,
-  );
-
-  // Cadre du titre
-  const hauteurCartouche = hauteurClient;
-  const hauteurTitre = 10;
-  doc.setFillColor(...rouge);
-  doc.rect(marge, yBloc, largeurCartouche, hauteurTitre, "F");
-  doc.setTextColor(255, 255, 255);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(12);
-  doc.text(contenu.titre, marge + largeurCartouche / 2, yBloc + 6.7, { align: "center" });
-
-  doc.setDrawColor(...rouge);
-  doc.setLineWidth(0.3);
-  doc.rect(marge, yBloc, largeurCartouche, hauteurCartouche);
-  const yMilieu = yBloc + hauteurTitre + (hauteurCartouche - hauteurTitre) / 2;
-  doc.line(marge, yMilieu, marge + largeurCartouche, yMilieu);
-
-  doc.setTextColor(0, 0, 0);
-  doc.setFontSize(9);
-  const yNumero = (yBloc + hauteurTitre + yMilieu) / 2 + 1.5;
-  const yDate = (yMilieu + yBloc + hauteurCartouche) / 2 + 1.5;
-  // La valeur suit directement son libellé : « N°: 30STS2026 »
-  const champs: [string, string, number][] = [
-    ["N°: ", contenu.numero, yNumero],
-    ["Date: ", contenu.date, yDate],
-  ];
-  champs.forEach(([libelle, valeur, yChamp]) => {
-    doc.setFont("helvetica", "normal");
-    doc.text(libelle, marge + 3, yChamp);
-    const xValeur = marge + 3 + doc.getTextWidth(libelle);
-    doc.setFont("helvetica", "bold");
-    doc.text(valeur, xValeur, yChamp);
+  const basHaut = dessinerHaut(doc, marge, {
+    objet: contenu.objet.toLocaleUpperCase("fr-FR"),
+    libelleNumero: contenu.libelleNumero,
+    mention: contenu.mention,
+    numero: contenu.numero,
+    date: contenu.date,
+    client: contenu.client,
   });
 
-  // Cadre CLIENT
-  doc.setFillColor(245, 245, 245);
-  doc.setDrawColor(210, 210, 210);
-  doc.setLineWidth(0.2);
-  doc.roundedRect(xClient, yBloc, largeurClient, hauteurClient, 2, 2, "FD");
-
-  doc.setTextColor(...rouge);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9.5);
-  doc.text("CLIENT", xClient + 4, yBloc + 5.5);
-
-  doc.setTextColor(0, 0, 0);
-  doc.setFontSize(9);
-  doc.text(nomClient, xClient + 4, yBloc + 11);
-
-  let yLigneClient = yBloc + 11.7 + hauteurNom;
-  lignesClient.forEach(([libelle], index) => {
-    doc.setFont("helvetica", "bold");
-    doc.setTextColor(...gris);
-    doc.text(libelle, xClient + 4, yLigneClient);
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(0, 0, 0);
-    doc.text(valeursClient[index], xClient + 22, yLigneClient);
-    yLigneClient += valeursClient[index].length * 4.3;
-  });
-
-  // OBJET sous les deux cadres
-  const yObjet = yBloc + hauteurClient + 8;
-  doc.setTextColor(...rouge);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9.5);
-  doc.text("OBJET :", marge, yObjet);
-  const xObjet = marge + doc.getTextWidth("OBJET :") + 3;
-  doc.setTextColor(0, 0, 0);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9.5);
-  const objet: string[] = doc.splitTextToSize(contenu.objet, largeurPage - marge - xObjet);
-  doc.text(objet, xObjet, yObjet);
-  const finEntete = yObjet + (objet.length - 1) * 4 + 1;
-
-  // Matériel numéroté en premier ; consommables et main d'œuvre en bas, sans numéro
-  const materiel = lignes.filter((ligne) => !estLigneAnnexe(ligne.designation));
-  // Consommables avant la main d'œuvre
-  const annexes = lignes
-    .filter((ligne) => estLigneAnnexe(ligne.designation))
-    .sort(
-      (a, b) =>
-        Number(/consommable/i.test(b.designation)) - Number(/consommable/i.test(a.designation)),
-    );
+  // Les lignes vides séparent le matériel des consommables et de la pose
+  const { materiel, annexes } = separerAnnexes(lignes);
   const versLigne = (ligne: (typeof lignes)[number], ref: string, unite: string) => [
     ref,
     ligne.designation,
-    String(ligne.quantite),
+    nombre(ligne.quantite),
     unite,
-    formatFCFA(ligne.prixUnitaire),
-    formatFCFA(ligne.quantite * ligne.prixUnitaire),
+    nombre(ligne.prixUnitaire),
+    nombre(ligne.quantite * ligne.prixUnitaire),
   ];
-
-  // Tableau des lignes
+  const fontSize = densite.fontSize + 0.5;
+  const vertical = densite.cellPadding * 0.6;
   autoTable(doc, {
-    startY: finEntete + 4,
+    startY: basHaut + 4,
     margin: { left: marge, right: marge, top: margeHautSuite, bottom: hauteurPage - basContenu },
-    head: [["Réf", "Désignation", "Qté", "U", "Prix unitaire", "Montant TTC"]],
+    head: [TITRES_COLONNES],
     body: [
       ...materiel.map((ligne, index) => versLigne(ligne, String(index + 1), "U")),
-      ...annexes.map((ligne) => versLigne(ligne, "", "Ff")),
       ...Array.from({ length: lignesVides }, () => ["", "", "", "", "", ""]),
+      ...annexes.map((ligne) => versLigne(ligne, "", "Ens")),
     ],
-    foot: [["", "", "", "", "TOTAL TTC", formatFCFA(total)]],
-    showFoot: "lastPage",
-    theme: "grid",
+    theme: "plain",
+    rowPageBreak: "avoid",
+    tableLineColor: NOIR,
+    tableLineWidth: TRAIT,
     styles: {
       font: "helvetica",
-      fontSize: densite.fontSize,
-      cellPadding: densite.cellPadding,
-      textColor: [0, 0, 0],
-      lineColor: [190, 190, 190],
-      lineWidth: 0.2,
-      valign: "middle",
+      fontSize,
+      cellPadding: { top: vertical, bottom: vertical, left: 1.8, right: 1.8 },
+      textColor: NOIR,
+      lineColor: NOIR,
+      lineWidth: { left: TRAIT, right: TRAIT, top: 0, bottom: 0 },
     },
     headStyles: {
-      fillColor: rouge,
-      textColor: [255, 255, 255],
+      fillColor: BLEU,
       fontStyle: "bold",
       halign: "center",
+      lineWidth: TRAIT,
+      cellPadding: 1.5,
     },
-    footStyles: {
-      fillColor: [245, 220, 220],
-      textColor: rouge,
-      fontStyle: "bold",
-    },
-    columnStyles: {
-      0: { cellWidth: 13, halign: "center" },
-      1: { cellWidth: 75 },
-      2: { cellWidth: 17, halign: "center" },
-      3: { cellWidth: 12, halign: "center" },
-      4: { cellWidth: 32, halign: "right" },
-      5: { cellWidth: 33, halign: "right" },
-    },
-    didParseCell: (data) => {
-      // Lignes annexes en italique sur fond légèrement grisé
-      if (
-        data.section === "body" &&
-        data.row.index >= materiel.length &&
-        data.row.index < lignes.length
-      ) {
-        data.cell.styles.fontStyle = "italic";
-        data.cell.styles.fillColor = [250, 250, 250];
-      }
-    },
+    columnStyles: COLONNES,
   });
+  let y = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 150;
 
-  let y =
-    ((doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 150) + 6;
-
-  /** Passe à la page suivante si le bloc ne tient pas au-dessus du pied de page. */
   const reserver = (hauteur: number) => {
     if (y + hauteur > basContenu) {
       doc.addPage();
@@ -548,97 +425,87 @@ function renderDocument(
     }
   };
 
-  // Montant en lettres
-  const texteMontant: string[] = doc.splitTextToSize(montantEnLettresFCFA(total), largeurContenu);
-  reserver(5 + texteMontant.length * 4);
+  const total = lignes.reduce((somme, l) => somme + l.quantite * l.prixUnitaire, 0);
+  const enLettres = montantEnLettresFCFA(total);
+  reserver(hauteurTotal(doc, marge, enLettres));
+  y = dessinerTotal(doc, marge, y, {
+    total,
+    phrase: `Arrêtée la présente ${contenu.designation.toLowerCase()} à la somme de :`,
+    enLettres,
+  });
 
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9);
-  doc.setTextColor(0, 0, 0);
-  doc.text(`ARRÊTÉE LA PRÉSENTE ${contenu.designation} À LA SOMME DE :`, marge, y);
-  y += 5;
-
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(...rouge);
-  doc.text(texteMontant, marge, y);
-  y += texteMontant.length * 4;
-
-  // Conditions de règlement
+  // Conditions et NB à gauche, signature à droite
+  const largeurGauche = 102;
+  const interligne = 4.3;
+  doc.setFont("times", "normal");
+  doc.setFontSize(10);
   const conditions = (contenu.conditions ?? "")
     .split("\n")
     .map((ligne) => ligne.trim())
     .filter(Boolean)
-    .flatMap((ligne) => doc.splitTextToSize(`• ${ligne}`, largeurContenu - 8) as string[]);
-
-  if (conditions.length > 0) {
-    const hauteurCadre = 9 + conditions.length * 4.5;
-    reserver(hauteurCadre);
-
-    doc.setFillColor(248, 248, 248);
-    doc.setDrawColor(210, 210, 210);
-    doc.setLineWidth(0.2);
-    doc.roundedRect(marge, y, largeurContenu, hauteurCadre, 2, 2, "FD");
-
-    doc.setTextColor(...rouge);
-    doc.setFont("helvetica", "bold");
-    doc.text("CONDITION DE RÈGLEMENT", 18, y + 5);
-
-    doc.setTextColor(0, 0, 0);
-    doc.setFont("helvetica", "normal");
-    conditions.forEach((ligne, index) => doc.text(ligne, 18, y + 10 + index * 4.5));
-    y += hauteurCadre + 4;
-  }
-
-  // NB à gauche, place de la signature et du cachet de la direction à droite
-  const largeurSignature = 70;
-  const largeurNotes = largeurContenu - largeurSignature - 6;
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.5);
-  const lignesNotes = contenu.notes
+    .flatMap((ligne) => doc.splitTextToSize(`* ${ligne}`, largeurGauche) as string[]);
+  const notes = contenu.notes
     .trim()
     .split("\n")
     .flatMap((ligne) =>
-      ligne.trim() ? (doc.splitTextToSize(ligne.trim(), largeurNotes) as string[]) : [""],
+      ligne.trim() ? (doc.splitTextToSize(ligne.trim(), largeurGauche - 5) as string[]) : [""],
     );
-  const hauteurSignature = Math.max(
-    lignesNotes.length * 4.5,
-    contenu.cachet ? 5 + HAUTEUR_CACHET : 30,
-  );
-  reserver(hauteurSignature);
-  const espaceLibre = basContenu - (y + hauteurSignature);
+  const avecNotes = contenu.notes.trim() !== "";
+  const hauteurConditions = conditions.length > 0 ? 7 + conditions.length * interligne : 0;
+  const hauteurNotes = avecNotes ? 4 + notes.length * interligne : 0;
+  const hauteurBas = 3 + Math.max(hauteurConditions + hauteurNotes, 8 + HAUTEUR_CACHET);
+  reserver(hauteurBas);
+  const espaceLibre = basContenu - (y + hauteurBas);
+  y += 3;
 
-  doc.setTextColor(0, 0, 0);
-  lignesNotes.forEach((ligne, index) => doc.text(ligne, marge, y + 3 + index * 4.5));
+  const centreSignature = largeurPage - marge - 33;
+  dessinerDirection(doc, centreSignature, y + 4);
+  if (contenu.cachet) dessinerCachet(doc, contenu.cachet, centreSignature, y + 6);
 
-  const centreSignature = largeurPage - marge - largeurSignature / 2;
-  doc.setFontSize(10);
-  doc.text("LA DIRECTION", centreSignature, y + 3, { align: "center" });
-  if (contenu.cachet) {
-    dessinerCachet(doc, contenu.cachet, centreSignature, y + 5);
-  } else {
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
-    doc.setTextColor(...gris);
-    doc.text("Signature et cachet", centreSignature, y + 8, { align: "center" });
+  if (conditions.length > 0) {
+    doc.setFont("times", "bold");
+    doc.setFontSize(10.5);
+    doc.text("Condition de Règlement:", marge, y + 3.5);
+    doc.line(marge, y + 4.3, marge + doc.getTextWidth("Condition de Règlement:"), y + 4.3);
+    doc.setFont("times", "normal");
+    doc.setFontSize(10);
+    conditions.forEach((ligne, index) => doc.text(ligne, marge, y + 8.3 + index * interligne));
+    y += hauteurConditions;
+  }
+  if (avecNotes) {
+    doc.setFillColor(...BLEU_CLAIR);
+    doc.setDrawColor(170, 170, 170);
+    doc.setLineWidth(0.2);
+    doc.rect(marge, y, largeurGauche, hauteurNotes, "FD");
+    doc.setFont("times", "normal");
+    doc.setFontSize(10);
+    notes.forEach((ligne, index) => {
+      const yLigne = y + 5 + index * interligne;
+      const prefixe = /^NB\s*:\s*/i.exec(ligne)?.[0] ?? "";
+      doc.setTextColor(...ROUGE);
+      doc.text(prefixe, marge + 2.5, yLigne);
+      doc.setTextColor(...NOIR);
+      doc.text(
+        ligne.slice(prefixe.length),
+        marge + 2.5 + (prefixe ? doc.getTextWidth(prefixe) : 0),
+        yLigne,
+      );
+    });
   }
 
-  // Clause puis pied de page (identique à celui du contrat d'entretien) sur chaque page
   const totalPages = doc.getNumberOfPages();
   for (let page = 1; page <= totalPages; page += 1) {
     doc.setPage(page);
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8);
-    doc.setTextColor(0, 0, 0);
-    lignesClause.forEach((ligne, index) =>
-      doc.text(ligne, centrePage, hautClause + 3 + index * interligneClause, { align: "center" }),
+    policeClause();
+    doc.setTextColor(...NOIR);
+    clause.forEach((ligne, index) =>
+      doc.text(ligne, largeurPage / 2, hautClause + 2.5 + index * 3.2, { align: "center" }),
     );
     drawCompanyFooter(doc, marge, page, totalPages);
   }
 
-  // Hauteur d'une ligne de tableau d'une seule ligne de texte (points convertis en mm)
   const hauteurLigne =
-    (densite.fontSize * doc.getLineHeightFactor()) / doc.internal.scaleFactor +
-    densite.cellPadding * 2;
+    (fontSize * doc.getLineHeightFactor()) / doc.internal.scaleFactor + vertical * 2;
   return { doc, espaceLibre, hauteurLigne };
 }
 

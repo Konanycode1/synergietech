@@ -31,10 +31,11 @@ export function buildFactureDoc(facture: Facture, cachet?: string) {
   ];
 
   return buildDocumentCommercial({
-    titre: facture.statut === "ANNULEE" ? "FACTURE ANNULÉE" : "FACTURE",
+    libelleNumero: "FACTURE N°",
+    mention: facture.statut === "ANNULEE" ? "FACTURE ANNULÉE" : undefined,
     designation: "FACTURE",
     numero: facture.numero,
-    date: formatDate(facture.dateEmission),
+    date: new Date(facture.dateEmission).toLocaleDateString("fr-FR"),
     objet: facture.objet || "-",
     client: facture.client,
     lignes: facture.lignes,
