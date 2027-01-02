@@ -37,6 +37,7 @@ import {
   type ProformaOptions,
 } from "@/features/contrats/proforma-pdf";
 import { CataloguePicker } from "@/features/catalogue/components/CataloguePicker";
+import { BoutonPdf } from "@/features/factures/components/BoutonPdf";
 import { FactureButton } from "@/features/factures/components/FactureButton";
 import { FactureDevisDialog } from "@/features/factures/components/FactureDialog";
 import { FieldError } from "@/components/PhoneField";
@@ -860,19 +861,19 @@ function ContratDetail({
         <Button variant="outline" onClick={onClose}>
           Fermer
         </Button>
-        <Button
+        <BoutonPdf
           variant="outline"
-          onClick={() => {
+          libelle="Exporter en PDF"
+          onExporter={(avecCachet) => {
             void enregistrerProforma();
-            exportProformaPDF(
+            return exportProformaPDF(
               contratWithClient,
               proforma,
               numeroProforma(contratWithClient, tousLesContrats),
+              avecCachet,
             );
           }}
-        >
-          Exporter en PDF
-        </Button>
+        />
         <Button
           onClick={async () => {
             if (await enregistrerProforma()) {
