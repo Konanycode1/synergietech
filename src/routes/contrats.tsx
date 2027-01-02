@@ -1,7 +1,7 @@
 import { useSearchParams } from "react-router-dom";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Fragment, useMemo, useState, useEffect, useRef } from "react";
-import { Plus, AlertTriangle, FileDown, FileSignature, Search, Trash2, Users, X } from "lucide-react";
+import { Plus, AlertTriangle, FileDown, FileSignature, RotateCcw, Search, Trash2, Users, X } from "lucide-react";
 import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { z } from "zod";
 import {
@@ -43,7 +43,7 @@ import { FieldError } from "@/components/PhoneField";
 import { getApiErrorMessage } from "@/lib/api/client";
 import { daysUntil, formatDate, formatFCFA } from "@/lib/formatters";
 import { PageHeader } from "@/components/PageHeader";
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonProps } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -80,6 +80,7 @@ import { devisARecapituler, exportRecapDevis } from "@/features/clients/recapitu
 import { regrouperParClient } from "@/features/clients/regrouper";
 import { REGLEMENT_LABEL, reglementDevis, type Reglement } from "@/features/contrats/reglement";
 import { useClient, useClients } from "@/features/clients/api/use-client";
+import { factureActive } from "@/features/interface/facture.type";
 import { StatutContrat, TypeContrat} from "@/features/interface/enum";
 
 
@@ -348,10 +349,10 @@ export function ContratsPage() {
                     <LigneGroupeClient
                       client={client}
                       colSpan={9}
-                      resume={`${documents.length} devis affiché(s) sur ${duClient.length} · total hors résiliés : ${formatFCFA(total)}`}
+                      resume={`${documents.length} devis affiché(s) sur ${duClient.length} · total hors résiliés et expirés : ${formatFCFA(total)}`}
                       onRecapitulatif={
                         devisARecapituler(duClient).length > 0
-                          ? () => exportRecapDevis(client, duClient, contrats)
+                          ? (avecCachet) => exportRecapDevis(client, duClient, contrats, avecCachet)
                           : undefined
                       }
                     />
@@ -396,6 +397,11 @@ export function ContratsPage() {
                           <Badge variant="outline" className={STATUT_STYLE[c.statut]}>
                             {c.statut}
                           </Badge>
+                          {c.statut === "BROUILLON" && c.dateExpiration && !factureActive(c.factures) && (
+                            <div className="mt-0.5 whitespace-nowrap text-[10px] text-muted-foreground">
+                              expire le {formatDate(c.dateExpiration)}
+                            </div>
+                          )}
                         </TableCell>
                         <TableCell className="text-right" onClick={(event) => event.stopPropagation()}>
                           <div className="flex justify-end gap-1.5">
@@ -415,12 +421,16 @@ export function ContratsPage() {
                             >
                               <FileSignature className="mr-1 h-3.5 w-3.5" /> Contrat
                             </Button>
-                            <FactureButton
-                              size="sm"
-                              factures={c.factures}
-                              disabled={c.statut === "RESILIE" || c.montant <= 0}
-                              onFacturer={() => setAFacturerId(c.id)}
-                            />
+                            {c.statut === "EXPIRE" && !factureActive(c.factures) ? (
+                              <ReactiverButton size="sm" contratId={c.id} />
+                            ) : (
+                              <FactureButton
+                                size="sm"
+                                factures={c.factures}
+                                disabled={c.statut === "RESILIE" || c.montant <= 0}
+                                onFacturer={() => setAFacturerId(c.id)}
+                              />
+                            )}
                           </div>
                         </TableCell>
                       </TableRow>
@@ -459,6 +469,29 @@ export function ContratsPage() {
   );
 }
 
+/** Remet un devis expiré à ACTIF ; il n'expire plus ensuite. */
+function ReactiverButton({ contratId, ...props }: { contratId: string } & ButtonProps) {
+  const { updateContrat } = useContratActions();
+  const [enCours, setEnCours] = useState(false);
+
+  const reactiver = async () => {
+    setEnCours(true);
+    try {
+      await updateContrat(contratId, { statut: StatutContrat.ACTIF });
+      toast.success("Devis réactivé");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "La réactivation du devis a échoué."));
+    } finally {
+      setEnCours(false);
+    }
+  };
+
+  return (
+    <Button type="button" {...props} disabled={enCours} onClick={() => void reactiver()}>
+      <RotateCcw className="mr-1 h-3.5 w-3.5" /> Réactiver
+    </Button>
+  );
+}
 
 function ContratDetail({
   id,
@@ -560,6 +593,13 @@ function ContratDetail({
           Prestataire : SYNERGIE TECH SOLUTIONS SARL
         </DialogDescription>
       </DialogHeader>
+
+      {contrat.statut === "EXPIRE" && (
+        <div className="flex items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+          Ce devis est expiré. Réactivez-le pour pouvoir le facturer.
+          <ReactiverButton size="sm" contratId={id} />
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-4">
         <div>
@@ -805,7 +845,9 @@ function ContratDetail({
         <FactureButton
           libelle="Convertir en facture"
           factures={contrat.factures}
-          disabled={contrat.statut === "RESILIE" || contrat.montant <= 0}
+          disabled={
+            contrat.statut === "RESILIE" || contrat.statut === "EXPIRE" || contrat.montant <= 0
+          }
           onFacturer={() => setOpenFacture(true)}
         />
       </div>

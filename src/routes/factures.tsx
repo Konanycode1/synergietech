@@ -1,4 +1,4 @@
-import { Ban, CheckCircle2, FileDown, Search, Undo2, Users } from "lucide-react";
+import { Ban, CheckCircle2, Search, Undo2, Users } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -51,7 +51,15 @@ import {
 } from "@/features/clients/recapitulatif-pdf";
 import { regrouperParClient } from "@/features/clients/regrouper";
 import { useFactureActions, useFactures } from "@/features/factures/api/use-factures";
+import { BoutonPdf } from "@/features/factures/components/BoutonPdf";
+import { Versements } from "@/features/factures/components/Versements";
 import { exportFacturePDF } from "@/features/factures/facture-pdf";
+import {
+  dejaVerse,
+  estEchue,
+  prochaineEcheance,
+  resteAPayer,
+} from "@/features/factures/versements";
 import type { Facture, StatutFacture } from "@/features/interface/facture.type";
 import { getApiErrorMessage } from "@/lib/api/client";
 import { formatDate, formatFCFA } from "@/lib/formatters";
@@ -80,11 +88,9 @@ const STATUTS = Object.keys(STATUT_LABEL) as StatutFacture[];
 const origine = (facture: Facture) =>
   facture.origine === "DEVIS" ? `Devis ${facture.contrat?.numero ?? ""}`.trim() : "Intervention";
 
-const somme = (factures: Facture[], statut: StatutFacture) =>
-  factures.filter((f) => f.statut === statut).reduce((total, f) => total + f.montant, 0);
-
 export function FacturesPage() {
   const { factures, error, isLoading } = useFactures();
+  const { paye, reste } = totauxFactures(factures);
   const [search, setSearch] = useState("");
   const [statut, setStatut] = useState<StatutFacture | "TOUS">("TOUS");
   const [parClient, setParClient] = useState(false);
@@ -121,7 +127,7 @@ export function FacturesPage() {
     <div className="p-6 lg:p-8">
       <PageHeader
         title="Factures"
-        subtitle={`${factures.length} facture(s) · à encaisser : ${formatFCFA(somme(factures, "EMISE"))} · encaissé : ${formatFCFA(somme(factures, "PAYEE"))}`}
+        subtitle={`${factures.length} facture(s) · à encaisser : ${formatFCFA(reste)} · encaissé : ${formatFCFA(paye)}`}
       />
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -190,7 +196,7 @@ export function FacturesPage() {
                       resume={`${documents.length} facture(s) affichée(s) sur ${duClient.length} · reste à payer : ${formatFCFA(totauxFactures(duClient).reste)}`}
                       onRecapitulatif={
                         facturesARecapituler(duClient).length > 0
-                          ? () => exportRecapFactures(client, duClient)
+                          ? (avecCachet) => exportRecapFactures(client, duClient, avecCachet)
                           : undefined
                       }
                     />
@@ -207,9 +213,17 @@ export function FacturesPage() {
                       <TableCell className="font-medium">{f.client.name}</TableCell>
                       <TableCell className="text-xs">{origine(f)}</TableCell>
                       <TableCell className="text-xs">{formatDate(f.dateEmission)}</TableCell>
-                      <TableCell className="text-xs">{formatDate(f.dateEcheance)}</TableCell>
+                      <TableCell className="text-xs">
+                        {formatDate(prochaineEcheance(f))}
+                        {estEchue(f) && <div className="font-medium text-destructive">Échue</div>}
+                      </TableCell>
                       <TableCell className="text-right font-mono text-xs">
                         {formatFCFA(f.montant)}
+                        {f.statut === "EMISE" && dejaVerse(f) > 0 && (
+                          <div className="text-muted-foreground">
+                            Reste : {formatFCFA(resteAPayer(f))}
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell>
                         <Badge variant="outline" className={STATUT_STYLE[f.statut]}>
@@ -220,9 +234,12 @@ export function FacturesPage() {
                         className="text-right"
                         onClick={(event) => event.stopPropagation()}
                       >
-                        <Button size="sm" variant="outline" onClick={() => exportFacturePDF(f)}>
-                          <FileDown className="mr-1 h-3.5 w-3.5" /> PDF
-                        </Button>
+                        <BoutonPdf
+                          size="sm"
+                          variant="outline"
+                          libelle="PDF"
+                          onExporter={(avecCachet) => exportFacturePDF(f, avecCachet)}
+                        />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -245,6 +262,8 @@ function FactureDetail({ facture }: { facture: Facture }) {
   // L'API réserve le suivi des paiements à l'administration et au secrétariat.
   const peutGerer = getAppSection(pathname) !== "commercial";
   const { changerStatutFacture } = useFactureActions();
+  const soldeeParVersements =
+    (facture.versements ?? []).reduce((t, v) => t + v.montant, 0) >= facture.montant;
   const [enCours, setEnCours] = useState(false);
   const [confirmerAnnulation, setConfirmerAnnulation] = useState(false);
 
@@ -276,7 +295,10 @@ function FactureDetail({ facture }: { facture: Facture }) {
         </DialogDescription>
       </DialogHeader>
 
-      {peutGerer && facture.statut === "EMISE" && (
+      <Versements facture={facture} peutGerer={peutGerer} />
+
+      {/* Avec plusieurs échéances, la dernière fixe déjà celle de la facture. */}
+      {peutGerer && facture.statut === "EMISE" && !facture.echeances?.length && (
         // La clé recharge le champ quand l'échéance enregistrée change.
         <EcheanceForm key={facture.dateEcheance} facture={facture} />
       )}
@@ -330,7 +352,12 @@ function FactureDetail({ facture }: { facture: Facture }) {
             <Button
               variant="ghost"
               className="text-destructive hover:text-destructive"
-              disabled={enCours}
+              disabled={enCours || !!facture.versements?.length}
+              title={
+                facture.versements?.length
+                  ? "Supprimez d'abord les versements de la facture"
+                  : undefined
+              }
               onClick={() => setConfirmerAnnulation(true)}
             >
               <Ban className="mr-1 h-4 w-4" /> Annuler la facture
@@ -340,14 +367,16 @@ function FactureDetail({ facture }: { facture: Facture }) {
             </Button>
           </>
         )}
-        {peutGerer && facture.statut === "PAYEE" && (
+        {/* Soldée par ses versements, la facture se rouvre en supprimant l'un d'eux. */}
+        {peutGerer && facture.statut === "PAYEE" && !soldeeParVersements && (
           <Button variant="ghost" disabled={enCours} onClick={() => void changer("EMISE")}>
             <Undo2 className="mr-1 h-4 w-4" /> Marquer non payée
           </Button>
         )}
-        <Button onClick={() => exportFacturePDF(facture)}>
-          <FileDown className="mr-1 h-4 w-4" /> Exporter en PDF
-        </Button>
+        <BoutonPdf
+          libelle="Exporter en PDF"
+          onExporter={(avecCachet) => exportFacturePDF(facture, avecCachet)}
+        />
       </DialogFooter>
 
       <AlertDialog open={confirmerAnnulation} onOpenChange={setConfirmerAnnulation}>

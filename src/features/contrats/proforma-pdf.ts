@@ -182,7 +182,7 @@ function nombreEnLettres(nombre: number): string {
   return nombre.toString();
 }
 
-function montantEnLettresFCFA(value: number): string {
+export function montantEnLettresFCFA(value: number): string {
   return `${nombreEnLettres(Math.round(value))} francs CFA`.toUpperCase();
 }
 
@@ -258,6 +258,8 @@ export interface DocumentCommercial {
   /** Une condition par ligne ; sans condition, le cadre n'est pas imprimé. */
   conditions?: string;
   notes: string;
+  /** Image du cachet, imprimée sous « LA DIRECTION ». */
+  cachet?: string;
 }
 
 /** Construit le document sans l'enregistrer. */
@@ -319,6 +321,14 @@ export function dessinerEntete(doc: jsPDF, marge: number) {
   doc.setDrawColor(...rouge);
   doc.setLineWidth(0.7);
   doc.line(marge, 39, largeurPage - marge, 39);
+}
+
+const LARGEUR_CACHET = 46;
+const HAUTEUR_CACHET = (LARGEUR_CACHET * 152) / 241; // proportions de l'image
+
+/** Appose le cachet de la direction, centré sous le point donné. */
+export function dessinerCachet(doc: jsPDF, cachet: string, centre: number, y: number) {
+  doc.addImage(cachet, "PNG", centre - LARGEUR_CACHET / 2, y, LARGEUR_CACHET, HAUTEUR_CACHET);
 }
 
 function renderDocument(
@@ -583,7 +593,10 @@ function renderDocument(
     .flatMap((ligne) =>
       ligne.trim() ? (doc.splitTextToSize(ligne.trim(), largeurNotes) as string[]) : [""],
     );
-  const hauteurSignature = Math.max(lignesNotes.length * 4.5, 30);
+  const hauteurSignature = Math.max(
+    lignesNotes.length * 4.5,
+    contenu.cachet ? 5 + HAUTEUR_CACHET : 30,
+  );
   reserver(hauteurSignature);
   const espaceLibre = basContenu - (y + hauteurSignature);
 
@@ -593,10 +606,14 @@ function renderDocument(
   const centreSignature = largeurPage - marge - largeurSignature / 2;
   doc.setFontSize(10);
   doc.text("LA DIRECTION", centreSignature, y + 3, { align: "center" });
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(8);
-  doc.setTextColor(...gris);
-  doc.text("Signature et cachet", centreSignature, y + 8, { align: "center" });
+  if (contenu.cachet) {
+    dessinerCachet(doc, contenu.cachet, centreSignature, y + 5);
+  } else {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.setTextColor(...gris);
+    doc.text("Signature et cachet", centreSignature, y + 8, { align: "center" });
+  }
 
   // Clause puis pied de page (identique à celui du contrat d'entretien) sur chaque page
   const totalPages = doc.getNumberOfPages();

@@ -1,6 +1,7 @@
 import useSWR, { useSWRConfig } from "swr";
 
 import type {
+  EcheanceFactureDto,
   Facture,
   FactureInterventionDto,
   FactureOptionsDto,
@@ -62,6 +63,27 @@ export function useFactureActions() {
       });
       await refresh();
       return facture;
+    },
+    ajouterVersement: async (id: string, montant: number, datePaiement: string) => {
+      await apiRequest<Facture>(apiEndpoints.factureVersements(id), {
+        method: "POST",
+        body: { montant, datePaiement },
+      });
+      await refresh();
+    },
+    supprimerVersement: async (id: string, versementId: string) => {
+      await apiRequest<Facture>(apiEndpoints.factureVersement(id, versementId), {
+        method: "DELETE",
+      });
+      await refresh();
+    },
+    /** Remplace les échéances à venir ; une liste vide les retire. */
+    definirEcheancier: async (id: string, echeances: EcheanceFactureDto[]) => {
+      await apiRequest<Facture>(apiEndpoints.factureEcheancier(id), {
+        method: "PUT",
+        body: { echeances },
+      });
+      await refresh();
     },
     /** `null` retire l'échéance. L'API n'accepte que les factures émises. */
     changerEcheanceFacture: async (id: string, dateEcheance: string | null) => {

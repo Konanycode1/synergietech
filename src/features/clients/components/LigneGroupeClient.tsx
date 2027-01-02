@@ -1,8 +1,6 @@
-import { FileDown } from "lucide-react";
-
-import { Button } from "@/components/ui/button";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { libelleAvecEntreprise } from "@/features/clients/nom";
+import { BoutonPdf } from "@/features/factures/components/BoutonPdf";
 import type { Client } from "@/features/interface/client.type";
 
 /** En-tête d'un client dans une liste regroupée, avec l'export de son récapitulatif. */
@@ -16,7 +14,7 @@ export function LigneGroupeClient({
   resume: string;
   colSpan: number;
   /** Absent quand le client n'a aucun document à récapituler. */
-  onRecapitulatif?: () => void;
+  onRecapitulatif?: (avecCachet: boolean) => Promise<void>;
 }) {
   return (
     <TableRow className="bg-muted/50 hover:bg-muted/50">
@@ -29,14 +27,13 @@ export function LigneGroupeClient({
             <div className="text-xs text-muted-foreground">{resume}</div>
           </div>
           {onRecapitulatif && (
-            <Button
+            <BoutonPdf
               size="sm"
               variant="outline"
-              onClick={onRecapitulatif}
+              libelle="Récapitulatif"
+              onExporter={onRecapitulatif}
               title="Tous les documents du client, même ceux masqués par les filtres"
-            >
-              <FileDown className="mr-1 h-3.5 w-3.5" /> Récapitulatif
-            </Button>
+            />
           )}
         </div>
       </TableCell>
