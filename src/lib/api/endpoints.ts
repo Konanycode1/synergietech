@@ -19,6 +19,12 @@ export const apiEndpoints = {
   factures: `${api}factures`,
   factureStatut: (id: string) => `${api}factures/${id}/statut`,
   factureEcheance: (id: string) => `${api}factures/${id}/echeance`,
+  factureVersements: (id: string) => `${api}factures/${id}/versements`,
+  factureVersement: (id: string, versementId: string) =>
+    `${api}factures/${id}/versements/${versementId}`,
+  factureEcheancier: (id: string) => `${api}factures/${id}/echeancier`,
+  numeroRecapitulatif: `${api}recapitulatifs/numero`,
+  cachet: `${api}cachet`,
   factureDevis: (contratId: string) => `${api}contrat/${contratId}/facture`,
   factureIntervention: (id: string) => `${api}interventions/${id}/facture`,
   propositionFacture: (id: string) => `${api}interventions/${id}/facture/proposition`,

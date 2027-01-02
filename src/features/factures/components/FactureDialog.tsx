@@ -186,7 +186,7 @@ function FactureForm({
       );
       toast.success(`Facture ${facture.numero} créée`, {
         duration: 10_000,
-        action: { label: "Télécharger le PDF", onClick: () => exportFacturePDF(facture) },
+        action: { label: "Télécharger le PDF", onClick: () => void exportFacturePDF(facture) },
       });
       onClose();
     } catch (error) {

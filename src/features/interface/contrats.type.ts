@@ -27,6 +27,8 @@ export interface Contrat {
   dateSignature: string | null;
   dureeMois: number | null;
   dateEcheance: string | null;
+  /** Fin de validité : un brouillon non facturé passe alors à EXPIRE. */
+  dateExpiration?: string | null;
 
   /** Numéro de proforma attribué par l'API à la création (01STS2026…), non modifiable. */
   numero?: string | null;

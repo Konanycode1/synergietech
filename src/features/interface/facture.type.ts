@@ -22,6 +22,23 @@ export interface LigneFacture extends LigneFactureDto {
   position: number;
 }
 
+/** Somme reçue du client. */
+export interface Versement {
+  id: string;
+  montant: number;
+  datePaiement: string;
+}
+
+export interface EcheanceFactureDto {
+  montant: number;
+  dateEcheance: string;
+}
+
+/** Somme encore attendue ; l'API la diminue à chaque versement. */
+export interface EcheanceFacture extends EcheanceFactureDto {
+  id: string;
+}
+
 export interface Facture extends FactureResume {
   origine: OrigineFacture;
   /** Total TTC. */
@@ -36,6 +53,9 @@ export interface Facture extends FactureResume {
   clientId: string;
   client: Client;
   lignes: LigneFacture[];
+  versements?: Versement[];
+  /** De la plus proche à la plus lointaine. */
+  echeances?: EcheanceFacture[];
   contrat: {
     id: string;
     numero: string | null;
